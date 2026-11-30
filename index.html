@@ -752,11 +752,12 @@ function viewDashboard() {
 const mvDoc = o => ({ docNo: '', date: today(), partId: '', qty: 0, dir: 'in', kind: '', party: '', partyId: '', poRef: '', poId: '', ekspedisi: '', awb: '', note: '', by: uid, at: nowISO(), ...o });
 async function loadSample() {
   if (!canWrite) return denied();
+  if (!dataReady()) { toast(READY_MSG, 'err'); return; }
   if (S.parts.length) { toast('Data contoh hanya bisa dimuat saat database spare part masih kosong.', 'err'); return; }
   const ok = await confirmBox('Muat data contoh (supplier, customer, spare part, transaksi, dan satu PO fiktif)? Nama dan nomor part pada contoh ini hanya untuk uji coba.', 'Muat data contoh', false);
   if (!ok) return;
   toast('Memuat data contoh…');
-  await guarded(async () => {
+  (await guarded(async () => {
     const t = nowISO();
     const sup = [['Supplier Contoh A (Distributor Pusat)', 'Jakarta', '021-5550001'], ['Supplier Contoh B (Aftermarket)', 'Banjarmasin', '0511-5550002']];
     const sid = [];
@@ -788,11 +789,11 @@ async function loadSample() {
     await db.collection('movements').add(mvDoc({ docNo: 'BK-CONTOH-02', partId: pid[3], qty: 1, dir: 'out', kind: 'SOLD CUSTOMER', party: cus[1][0], partyId: cid[1], ekspedisi: 'DIJEMPUT', note: 'Penjualan langsung contoh' }));
     await db.collection('movements').add(mvDoc({ docNo: 'BK-CONTOH-03', partId: pid[5], qty: 4, dir: 'out', kind: 'BUNDLING', party: cus[2][0], partyId: cid[2], ekspedisi: 'TIM BC' }));
     if (!soMissing) { await db.collection('sorders').add({ date: today(), period: 'SO CONTOH', partId: pid[3], req: 6, done: false, by: uid, at: t }); await db.collection('sorders').add({ date: today(), period: 'SO CONTOH', partId: pid[7], req: 2, done: false, by: uid, at: t }); }
-  });
-  toast('Data contoh dimuat');
+  })) && toast('Data contoh dimuat');
 }
 async function wipeAll() {
   if (!isFull) return denied();
+  if (!dataReady()) { toast(READY_MSG, 'err'); return; }
   const ok = await new Promise(res => {
     const m = modal(`<h3 style="color:var(--bad)">⚠ Hapus SEMUA data</h3>
     <p>Seluruh <b>spare part, transaksi, customer, supplier, dan PO</b> akan dihapus permanen dan <b>tidak bisa dikembalikan</b> kecuali dari file backup.</p>
@@ -807,7 +808,7 @@ async function wipeAll() {
     const fin = v => { if (done) return; done = true; clearInterval(tm); m.close(); res(v); };
     inp.addEventListener('input', upd); upd(); inp.focus();
     m.el.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'bk') backupJSON(); if (b.dataset.x === 'no') fin(false); if (b.dataset.x === 'go' && !go.disabled) fin(true); });
-    new MutationObserver(() => { if (!document.body.contains(m.el)) fin(false); }).observe(document.body, { childList: true, subtree: true });
+    const mo = new MutationObserver(() => { if (!document.body.contains(m.el)) { mo.disconnect(); fin(false); } }); mo.observe(document.body, { childList: true, subtree: true });
   });
   if (!ok) return;
   toast('Menghapus data…');
@@ -930,7 +931,7 @@ function partForm(id) {
     const partNo = v.partNo.trim().toUpperCase();
     if (S.parts.some(x => x.id !== id && x.partNo.toUpperCase() === partNo)) { $('#perr', m.el).textContent = 'No. part sudah ada di database.'; return; }
     b.disabled = true;
-    const data = { partNo, name: v.name.trim(), category: v.category.trim(), model: v.model.trim(), supersession: (v.supersession || '').trim(), ship: v.ship === '' ? 1 : +v.ship, ss: v.ss === '' ? 1 : +v.ss, freq: v.freq === '' ? 1 : +v.freq, unit: v.unit.trim() || 'pcs', location: v.location.trim(), supplierId: v.supplierId || '', minStock: +v.minStock || 0, price: +v.price || 0, updatedAt: nowISO() };
+    const data = { partNo, name: v.name.trim(), category: v.category.trim(), model: v.model.trim(), supersession: (v.supersession || '').trim(), ship: v.ship === '' ? 1 : +v.ship, ss: v.ss === '' ? 1 : +v.ss, freq: v.freq === '' ? 1 : +v.freq, unit: v.unit.trim() || 'pcs', location: v.location.trim(), supplierId: v.supplierId || '', minStock: id ? (p.minStock || 0) : 0, price: +v.price || 0, updatedAt: nowISO() };
     const ok = await guarded(async () => {
       if (id) await db.doc('parts/' + id).update(data);
       else {
@@ -1250,6 +1251,7 @@ function openDrafts() {
 }
 function openTx(dir, preset = {}) {
   if (!canWrite) return denied();
+  if (!dataReady()) { toast(READY_MSG, 'err'); return; }
   if (!S.parts.length) { toast('Tambahkan spare part terlebih dahulu.', 'err'); return; }
   const types = dir === 'in' ? IN_TYPES : OUT_TYPES;
   const m = modal(`<h3>${dir === 'in' ? 'Barang Masuk (IN)' : 'Barang Keluar (OUT)'}${preset.title ? ' <span class="chip info">' + esc(preset.title) + '</span>' : ''}${preset.draftId ? ' <span class="chip gray">Draft</span>' : ''}</h3>
@@ -1327,7 +1329,8 @@ function openTx(dir, preset = {}) {
       const findPOref = r => { const k = (r || '').trim().toLowerCase(); return k ? S.pos.find(p => p.poNo.toLowerCase() === k && p.status !== 'batal') : null; };
       b.disabled = true; let autoRecv = 0;
       const ok = await guarded(async () => {
-        const t0 = Date.now(); let ln = 0; for (const l of lines) { const ref = (l.po || v.poRef || '').trim(), po = findPOref(ref); ln++; await db.collection('movements').add({ docNo: (v.docNo.trim() === SOLD_PRE() ? '' : v.docNo.trim()), date: v.date, partId: l.p.id, qty: l.q, dir, kind: v.kind, party, partyId: pl ? pl.id : '', poRef: ref, poId: po ? po.id : '', ekspedisi: (v.ekspedisi || '').trim(), awb: (v.awb || '').trim(), note: (v.note || '').trim(), by: uid, ln, bt: new Date(t0).toISOString(), at: new Date(t0 + ln).toISOString() }); }
+        const t0 = Date.now(); let ln = 0; const rowsTx = []; for (const l of lines) { const ref = (l.po || v.poRef || '').trim(), po = findPOref(ref); ln++; rowsTx.push({ docNo: (v.docNo.trim() === SOLD_PRE() ? '' : v.docNo.trim()), date: v.date, partId: l.p.id, qty: l.q, dir, kind: v.kind, party, partyId: pl ? pl.id : '', poRef: ref, poId: po ? po.id : '', ekspedisi: (v.ekspedisi || '').trim(), awb: (v.awb || '').trim(), note: (v.note || '').trim(), by: uid, ln, bt: new Date(t0).toISOString(), at: new Date(t0 + ln).toISOString() }); }
+        await db.collection('movements').addAtomic(rowsTx);   /* satu INSERT: semua baris masuk atau tidak sama sekali */
         if (dir === 'in') autoRecv = await brAutoReceive(lines.map(l => ({ partId: l.p.id, q: l.q, po: findPOref((l.po || v.poRef || '').trim()) })).filter(x => x.po));
       });
       if (ok) { if (draftId) draftDel(draftId); m.close(); toast(`${lines.length} baris tersimpan` + (autoRecv ? ` · ${autoRecv} part otomatis berstatus Diterima/Sebagian di Minta Cabang` : '')); preset.onDone && preset.onDone(true); } else b.disabled = false;
@@ -1436,6 +1439,7 @@ async function runImport(P, o, prog) {
 }
 function importExcel() {
   if (!canWrite) return denied();
+  if (!dataReady()) { toast(READY_MSG, 'err'); return; }
   if (!window.XLSX) { toast('Pustaka pembaca Excel belum termuat. Periksa koneksi internet lalu coba lagi.', 'err'); return; }
   if (S.movements.length > 0) { const mm = modal(`<h3>Impor Excel SOH tidak tersedia</h3><p>Database sudah berisi transaksi, sehingga mengimpor file SOH akan menggandakan stok dan transaksi.</p><ul style="line-height:1.7"><li>Untuk memperbarui <b>harga, model, SHIP/SS/FREQ</b>: gunakan tombol <b>Perbarui Harga/Model dari SOH</b>.</li><li>Untuk memasukkan riwayat dari file KARTU STOK: gunakan <b>Impor Kartu Stok</b> (database harus kosong).</li></ul><div class="actions"><button class="btn primary" data-x="c">Mengerti</button></div>`); mm.el.addEventListener('click', e => { if (e.target.closest('[data-x]')) mm.close(); }); return; }
   const hasTx = false;
@@ -1574,6 +1578,7 @@ async function runKartu(K, soh, o, prog) {
 }
 function importKartu() {
   if (!canWrite) return denied();
+  if (!dataReady()) { toast(READY_MSG, 'err'); return; }
   if (!window.XLSX) { toast('Pustaka pembaca Excel belum termuat. Periksa koneksi internet lalu coba lagi.', 'err'); return; }
   const blocked = S.movements.length > 0;
   const m = modal(`<h3>Impor Kartu Stok (riwayat banyak bulan)</h3>
@@ -1861,6 +1866,7 @@ function backupXLSX() {
 }
 function restoreBackup() {
   if (!isFull) return denied();
+  if (!dataReady()) { toast(READY_MSG, 'err'); return; }
   if (S.parts.length || S.movements.length) { toast('Pemulihan hanya untuk database yang masih kosong.', 'err'); return; }
   const m = modal(`<h3>Pulihkan dari file backup</h3><p class="mut" style="margin-top:0">Pilih file <b>WMS-backup-….json</b> (bukan yang Excel). Seluruh data dikembalikan seperti saat backup dibuat. Hanya bisa dipakai pada database yang masih kosong.</p>
   <input type="file" id="rf" accept=".json,application/json"><div id="rprev" style="margin-top:12px"></div><div class="err" id="rerr"></div><div id="rprog" class="mut"></div>
@@ -3043,7 +3049,8 @@ function sendBatchForm(blocks, preset = {}) {
     b.disabled = true;
     const ok = await guarded(async () => {
       const t0 = Date.now(); let ln = 0;
-      for (const d of docs) for (const l of d.lines) { ln++; await db.collection('movements').add({ docNo: d.doc === pre ? '' : d.doc, date: v.date, partId: l.partId, qty: l.q, dir: 'out', kind: v.kind, party: d.bk.c?.name || '', partyId: d.bk.po.customerId || '', poRef: d.bk.po.poNo, poId: d.bk.po.id, ekspedisi: (v.ekspedisi || '').trim(), awb: (v.awb || '').trim(), note: '', by: uid, ln, bt: new Date(t0).toISOString(), at: new Date(t0 + ln).toISOString() }); }
+      const rowsTx = []; for (const d of docs) for (const l of d.lines) { ln++; rowsTx.push({ docNo: d.doc === pre ? '' : d.doc, date: v.date, partId: l.partId, qty: l.q, dir: 'out', kind: v.kind, party: d.bk.c?.name || '', partyId: d.bk.po.customerId || '', poRef: d.bk.po.poNo, poId: d.bk.po.id, ekspedisi: (v.ekspedisi || '').trim(), awb: (v.awb || '').trim(), note: '', by: uid, ln, bt: new Date(t0).toISOString(), at: new Date(t0 + ln).toISOString() }); }
+      await db.collection('movements').addAtomic(rowsTx);
     });
     if (ok) { if (draftId) draftDel(draftId); m.close(); toast(`${docs.length} dokumen (${docs.reduce((t, d) => t + d.lines.length, 0)} baris) tersimpan`); } else b.disabled = false;
   });
@@ -3298,7 +3305,7 @@ function soForm(preset = {}) {
       if (!lines.length) { err.textContent = 'Isi minimal satu baris.'; return; }
       for (const l of lines) { if (!l.p) { err.textContent = `Part “${l.raw}” tidak ditemukan.`; return; } if (!(l.q > 0)) { err.textContent = `Qty untuk ${l.p.partNo} harus lebih dari 0.`; return; } }
       const v = Object.fromEntries(new FormData(f)); b.disabled = true;
-      const ok = await guarded(async () => { for (const l of lines) await db.collection('sorders').add({ date: v.date, period: v.period.trim(), partId: l.p.id, req: l.q, done: false, by: uid, at: nowISO() }); });
+      const ok = await guarded(async () => { await db.collection('sorders').addAtomic(lines.map(l => ({ date: v.date, period: v.period.trim(), partId: l.p.id, req: l.q, done: false, by: uid, at: nowISO() }))); });
       if (ok) { m.close(); toast(`${lines.length} baris Stock Order tersimpan`); } else b.disabled = false;
     }
   });
@@ -3713,14 +3720,14 @@ function viewUsers() {
     async input(e) {
       if (e.target.dataset.nm) {
         if (e.type !== 'change') return;
-        const { error } = await sb.from('profiles').update({ full_name: e.target.value.trim() }).eq('id', e.target.dataset.nm);
-        if (error) toast('Gagal menyimpan nama: ' + error.message, 'err'); else toast('Nama disimpan');
+        const { data: up, error } = await sb.from('profiles').update({ full_name: e.target.value.trim() }).eq('id', e.target.dataset.nm).select('id');
+        if (error) toast('Gagal menyimpan nama: ' + error.message, 'err'); else if (!up || !up.length) toast('Nama tidak tersimpan: akun Anda tidak diizinkan oleh aturan database (RLS).', 'err'); else toast('Nama disimpan');
         await loadProfiles(); this.fill(); return;
       }
       const id = e.target.dataset.uid; if (!id) return;
       if (id === uid) { toast('Anda tidak bisa mengubah peran akun sendiri.', 'err'); this.fill(); return; }
-      const { error } = await sb.from('profiles').update({ role: e.target.value }).eq('id', id);
-      if (error) toast('Gagal mengubah peran: ' + error.message, 'err'); else toast('Peran diperbarui');
+      const { data: up, error } = await sb.from('profiles').update({ role: e.target.value }).eq('id', id).select('id');
+      if (error) toast('Gagal mengubah peran: ' + error.message, 'err'); else if (!up || !up.length) toast('Peran tidak tersimpan: akun Anda tidak diizinkan oleh aturan database (RLS).', 'err'); else toast('Peran diperbarui');
       await loadProfiles(); this.fill();
     },
     fill() {
@@ -3735,13 +3742,24 @@ function upsertLocal(k, r) {
   if (i >= 0) S[k][i] = o; else S[k].push(o);
 }
 const TBL = k => (k === 'sorders' ? 'stockorders' : k);
+/* Semua tabel sudah termuat? Bila belum, penulisan ditolak agar pengecekan (stok, "database kosong", duplikat) tidak memakai data yang belum lengkap. */
+const dataReady = () => Object.keys(S).every(k => loaded[k]) && !loadFailed;
+const READY_MSG = 'Data belum termuat lengkap dari server. Periksa koneksi, muat ulang halaman (Ctrl+F5), lalu coba lagi.';
 function makeDb() {
   const chk = (error, rows, what) => { if (error) throw error; if (rows && !rows.length) throw new Error('Tidak punya izin untuk ' + what); };
+  const ready = () => { if (!dataReady()) throw new Error(READY_MSG); };
   return {
     collection: k => ({
-      async add(data) { const { data: r, error } = await sb.from(TBL(k)).insert({ data }).select('id,data').single(); if (error) throw error; upsertLocal(k, r); schedule(); return { id: r.id }; },
+      async add(data) { ready(); const { data: r, error } = await sb.from(TBL(k)).insert({ data }).select('id,data').single(); if (error) throw error; upsertLocal(k, r); schedule(); return { id: r.id }; },
+      /* Satu kali INSERT untuk seluruh daftar (maks. 500 baris): berhasil semua atau gagal semua, jadi tidak ada transaksi setengah tersimpan. */
+      async addAtomic(list) {
+        ready(); if (!list.length) return [];
+        if (list.length > 500) throw new Error('Maksimal 500 baris per simpan. Pecah menjadi beberapa dokumen.');
+        const { data: rs, error } = await sb.from(TBL(k)).insert(list.map(data => ({ data }))).select('id,data'); if (error) throw error;
+        rs.forEach(r => upsertLocal(k, r)); schedule(); return rs;
+      },
       async addMany(list) {
-        const out = [];
+        ready(); const out = [];
         for (let i = 0; i < list.length; i += 500) {
           const { data: rs, error } = await sb.from(TBL(k)).insert(list.slice(i, i + 500).map(data => ({ data }))).select('id,data'); if (error) throw error;
           rs.forEach(r => upsertLocal(k, r)); out.push(...rs);
@@ -3752,12 +3770,26 @@ function makeDb() {
     doc: path => {
       const [k, id] = path.split('/');
       return {
+        /* Ambil data TERBARU dari server, gabungkan dengan patch, lalu simpan hanya jika belum diubah orang lain sejak diambil (cek updated_at).
+           Dengan begitu perubahan pengguna lain pada kolom lain tidak tertimpa oleh data lama di browser ini. */
         async update(patch) {
-          const cur = S[k].find(x => x.id === id) || {}; const { id: _i, ...rest } = cur; const nd = { ...rest, ...patch };
-          const { data, error } = await sb.from(TBL(k)).update({ data: nd, updated_at: nowISO() }).eq('id', id).select('id'); chk(error, data, 'mengubah data');
-          upsertLocal(k, { id, data: nd }); schedule();
+          ready();
+          for (let attempt = 0; attempt < 4; attempt++) {
+            const { data: row, error: e1 } = await sb.from(TBL(k)).select('id,data,updated_at').eq('id', id).maybeSingle();
+            if (e1) throw e1;
+            if (!row) throw new Error('Data tidak ditemukan di server (mungkin sudah dihapus pengguna lain). Muat ulang halaman.');
+            const nd = { ...(row.data || {}), ...patch };
+            let q = sb.from(TBL(k)).update({ data: nd, updated_at: nowISO() }).eq('id', id);
+            q = row.updated_at == null ? q.is('updated_at', null) : q.eq('updated_at', row.updated_at);
+            const { data, error } = await q.select('id,data');
+            if (error) throw error;
+            if (data && data.length) { upsertLocal(k, data[0]); schedule(); return; }
+            await new Promise(r => setTimeout(r, 150 + Math.random() * 250));   /* bentrok dengan simpanan lain: ulangi */
+          }
+          throw new Error('Data ini sedang diubah pengguna lain atau Anda tidak punya izin. Coba lagi sebentar.');
         },
         async delete() {
+          ready();
           const { data, error } = await sb.from(TBL(k)).delete().eq('id', id).select('id'); chk(error, data, 'menghapus data');
           S[k] = S[k].filter(x => x.id !== id); schedule();
         }
@@ -3829,17 +3861,40 @@ async function start(session) {
   db = makeDb(); buildNav(); initSidebar();
   await loadProfiles();
   const t = setTimeout(() => { loadFailed = true; refresh(); }, 10000);
-  try {
-    await Promise.all(Object.keys(S).map(async k => { try { S[k] = (await fetchAll(k)).map(r => ({ id: r.id, ...r.data })); } catch (e) { if (k === 'sorders') { soMissing = true; tblErr[k] = e; S[k] = []; } else if (k === 'settings') { setMissing = true; tblErr[k] = e; S[k] = []; } else throw e; } loaded[k] = true; }));
-    clearTimeout(t); loadFailed = false;
-  } catch (e) { console.error(e); loadFailed = true; }
+  await loadAll(); clearTimeout(t);
   reindex(); route();
   const ch = sb.channel('wms-live');
   for (const k of Object.keys(S).filter(k => !(k === 'sorders' && soMissing) && !(k === 'settings' && setMissing))) ch.on('postgres_changes', { event: '*', schema: 'public', table: TBL(k) }, p => {
     if (p.eventType === 'DELETE') S[k] = S[k].filter(x => x.id !== p.old.id); else upsertLocal(k, p.new);
     schedule();
   });
-  ch.subscribe();
+  let wasDown = false, hiddenAt = 0;
+  ch.subscribe(status => {
+    if (status === 'SUBSCRIBED') { if (wasDown) { wasDown = false; reloadAll('Koneksi pulih, data dimuat ulang.'); } }
+    else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { wasDown = true; loadFailed = true; refresh(); }
+  });
+  /* HP/laptop yang lama tidur bisa melewatkan perubahan realtime: muat ulang saat tab aktif lagi setelah > 1 menit */
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 60000) reloadAll(); });
+}
+/* Muat seluruh tabel. Tabel yang gagal dimuat tidak ditandai loaded, sehingga penulisan diblokir (lihat dataReady). */
+async function loadAll() {
+  const fresh = {}; let failed = false;
+  await Promise.all(Object.keys(S).map(async k => {
+    try { fresh[k] = (await fetchAll(k)).map(r => ({ id: r.id, ...r.data })); loaded[k] = true; }
+    catch (e) {
+      if (k === 'sorders') { soMissing = true; tblErr[k] = e; fresh[k] = []; loaded[k] = true; }
+      else if (k === 'settings') { setMissing = true; tblErr[k] = e; fresh[k] = []; loaded[k] = true; }
+      else { console.error(e); failed = true; loaded[k] = false; }
+    }
+  }));
+  for (const k in fresh) S[k] = fresh[k];
+  loadFailed = failed;
+  return !failed;
+}
+let reloading = false;
+async function reloadAll(msg) {
+  if (reloading || !sb || !uid) return; reloading = true;
+  try { const ok = await loadAll(); schedule(); if (ok && msg) toast(msg); if (!ok) toast(READY_MSG, 'err'); } finally { reloading = false; }
 }
 async function boot() {
   window.addEventListener('hashchange', route);
