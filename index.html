@@ -1686,17 +1686,83 @@ function exportSOH(ym) {
     if (!((l.date || '') >= start) && (l.done || i.st === 'DONE')) continue;
     dSO.push([l.date || '', p.partNo, p.name, l.period, A.get(p.id)?.mv || '', l.done ? 'C' : l.req, l.done ? 'DONE' : i.st, !l.done && i.sisa > 0 ? 'SISA ' + i.sisa : '']);
   }
-  // --- DASHBOARD
+  // --- DASHBOARD (ringkasan seperti halaman Dashboard, dihitung sampai akhir bulan laporan)
   const st = monthStats(ym), top = [...A.values()].filter(a => a.T > 0).sort((a, b) => b.T - a.T).slice(0, 20);
-  const catN = { DEADSTOCK: 0, SLOW: 0, MEDIUM: 0, FAST: 0 }, catV = { DEADSTOCK: 0, SLOW: 0, MEDIUM: 0, FAST: 0 };
-  for (const a of A.values()) if (a.mv && a.soh > 0) { catN[a.mv]++; catV[a.mv] += a.soh * (a.p.price || 0); }
-  const dash = [[title], [], [`TOTAL REVENUE ${yr}`, revYear, '', 'TOTAL STOCK VALUE', tot.val, '', 'TOTAL STOCK QTY', tot.akhir, '', `TOTAL DELIVERY ${yr}`, delYear], [],
-    ['REKONSILIASI', 'LAPORAN TRANSAKSI', 'SOH', 'SELISIH', 'KETERANGAN'], ['IN', st.txIn, st.inn, st.txIn - st.inn, st.okIn ? 'SAMA' : 'SELISIH'], ['OUT', st.txOut, st.out, st.txOut - st.out, st.okOut ? 'SAMA' : 'SELISIH'], ['STOK AWAL BULAN', '', tot.awal], ['STOK AKHIR', '', tot.akhir], [], 
-    ['BULAN', 'TOTAL DELIVERY (QTY)', 'REVENUE'], ...mn.map((m, k) => [m, k < mo ? monthDel[k] : '', k < mo ? monthRev[k] : '']), [],
-    ['SUMMARY STOCK MOVING', 'JUMLAH PART', 'ESTIMASI NILAI'], ...['DEADSTOCK', 'SLOW', 'MEDIUM', 'FAST'].map(k => [k, catN[k], catV[k]]), [],
-    ['TOP 20 PARTS DELIVERY 6 BULAN'], ['NO', 'PART NUMBER', 'DETAIL', 'TOTAL QTY', 'BIN'], ...top.map((a, i) => [i + 1, a.p.partNo, a.p.name, a.T, a.p.location || '']), [],
-    ['Catatan: stok, delivery, dan rekonsiliasi dihitung sampai akhir ' + bln + ' ' + yr + '. Commited, Stock Free, Incoming, serta status PO dan Stock Order mengikuti kondisi pada saat file ini dibuat (' + fmtD(today()) + ').']];
+  const CATS = [['DEADSTOCK', 'DEAD STOCK', 'KRITIS', 'Review & disposisi'], ['SLOW', 'SLOW MOVING', 'WASPADA', 'Promosi / bundle'], ['MEDIUM', 'MEDIUM MOVING', 'MONITOR', 'Pertahankan'], ['FAST', 'FAST MOVING', 'BAIK', 'Jaga stok min/max']];
+  const cat = Object.fromEntries(CATS.map(c => [c[0], { n: 0, q: 0, v: 0 }]));
+  for (const a of A.values()) if (a.mv && a.soh > 0 && cat[a.mv]) { const c = cat[a.mv]; c.n++; c.q += a.soh; c.v += a.soh * (a.p.price || 0); }
+  const catTot = CATS.reduce((t, c) => ({ n: t.n + cat[c[0]].n, q: t.q + cat[c[0]].q, v: t.v + cat[c[0]].v }), { n: 0, q: 0, v: 0 });
+  const dead = [...A.values()].filter(a => a.mv === 'DEADSTOCK' && a.soh > 0).sort((x, y) => y.soh * (y.p.price || 0) - x.soh * (x.p.price || 0)).slice(0, 10);
+  const urgNow = [...A.values()].filter(a => a.urg === 'ORDER SEKARANG!').length, urgSoon = [...A.values()].filter(a => a.urg === 'SEGERA ORDER').length;
+  const poOpen = S.pos.filter(p => poInfo(p).open), poShort = poOpen.filter(p => poInfo(p).short > 0).length;
+  const sku = rows.filter(r => r.akhir > 0).length, tgYr = targetOf(yr), tgMo = tgYr / 12, rangeLbl = mo === 1 ? 'JAN' : 'JAN–' + BULAN[mo - 1].toUpperCase();
+  /* sel: angka/teks biasa, atau { v, f } dengan f = rp | n | pct | h (judul kolom) | sec (judul bagian) | b (tebal) */
+  const dR = [], merges = [];
+  const add = (...cells) => dR.push(cells);
+  const sec = t => { merges.push({ s: { r: dR.length, c: 0 }, e: { r: dR.length, c: 6 } }); add({ v: t, f: 'sec' }); };
+  add({ v: 'DASHBOARD ' + title, f: 'title' }); merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: 6 } });
+  add('Dibuat ' + fmtD(today()) + ' · stok, delivery, dan revenue dihitung sampai akhir ' + bln + ' ' + yr); merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: 6 } });
+  add();
+  sec('RINGKASAN');
+  add({ v: 'INDIKATOR', f: 'h' }, { v: 'NILAI', f: 'h' }, { v: 'KETERANGAN', f: 'h' });
+  add({ v: `Total revenue ${yr} (${rangeLbl})`, f: 'b' }, { v: revYear, f: 'rp' }, 'Qty delivery x harga part');
+  add({ v: `Target revenue ${yr}`, f: 'b' }, tgYr ? { v: tgYr, f: 'rp' } : 'Belum diatur', tgYr ? 'Target setahun' : '');
+  if (tgYr) add({ v: 'Pencapaian target', f: 'b' }, { v: revYear / tgYr, f: 'pct' }, 'Revenue dibanding target setahun');
+  add({ v: 'Total stock value', f: 'b' }, { v: tot.val, f: 'rp' }, fmtN(sku) + ' SKU berstok');
+  add({ v: 'Total stock qty', f: 'b' }, { v: rows.reduce((t, r) => t + Math.max(0, r.akhir), 0), f: 'n' }, fmtN(S.parts.length) + ' part terdaftar');
+  add({ v: `Total delivery ${yr} (${rangeLbl})`, f: 'b' }, { v: delYear, f: 'n' }, 'Qty terkirim ke customer');
+  add({ v: `Transaksi ${bln} ${yr} masuk / keluar`, f: 'b' }, `${fmtN(st.txIn)} / ${fmtN(st.txOut)}`, 'Qty, tanpa saldo awal');
+  add({ v: 'Perlu order (urgensi)', f: 'b' }, { v: urgNow + urgSoon, f: 'n' }, `Order sekarang ${fmtN(urgNow)} · Segera ${fmtN(urgSoon)}`);
+  add({ v: 'PO customer terbuka', f: 'b' }, { v: poOpen.length, f: 'n' }, `Lengkap ${fmtN(poOpen.length - poShort)} · Stok kurang ${fmtN(poShort)} (kondisi saat file dibuat)`);
+  add({ v: 'Nilai dead stock', f: 'b' }, { v: cat.DEADSTOCK.v, f: 'rp' }, `${tot.val > 0 ? (cat.DEADSTOCK.v / tot.val * 100).toFixed(1) : '0'}% dari nilai stok · ${fmtN(cat.DEADSTOCK.n)} SKU`);
+  add();
+  sec('REKONSILIASI ' + bln + ' ' + yr);
+  add(...['', 'LAPORAN TRANSAKSI', 'SOH', 'SELISIH', 'KETERANGAN'].map(v => ({ v, f: 'h' })));
+  add({ v: 'IN', f: 'b' }, { v: st.txIn, f: 'n' }, { v: st.inn, f: 'n' }, { v: st.txIn - st.inn, f: 'n' }, st.okIn ? 'SAMA' : 'SELISIH');
+  add({ v: 'OUT', f: 'b' }, { v: st.txOut, f: 'n' }, { v: st.out, f: 'n' }, { v: st.txOut - st.out, f: 'n' }, st.okOut ? 'SAMA' : 'SELISIH');
+  add({ v: 'STOK AWAL BULAN', f: 'b' }, '', { v: tot.awal, f: 'n' });
+  add({ v: 'STOK AKHIR', f: 'b' }, '', { v: tot.akhir, f: 'n' });
+  add();
+  sec(`DELIVERY & REVENUE PER BULAN ${yr}`);
+  add(...['BULAN', 'DELIVERY (QTY)', 'REVENUE', ...(tgYr ? ['TARGET / BULAN', '% TARGET'] : [])].map(v => ({ v, f: 'h' })));
+  BULAN.forEach((m, k) => add({ v: m, f: 'b' }, k < mo ? { v: monthDel[k], f: 'n' } : '', k < mo ? { v: monthRev[k], f: 'rp' } : '', ...(tgYr ? [{ v: tgMo, f: 'rp' }, k < mo ? { v: monthRev[k] / tgMo, f: 'pct' } : ''] : [])));
+  add({ v: 'TOTAL', f: 'b' }, { v: delYear, f: 'nb' }, { v: revYear, f: 'rpb' }, ...(tgYr ? [{ v: tgYr, f: 'rpb' }, { v: revYear / tgYr, f: 'pctb' }] : []));
+  add();
+  sec('SUMMARY STOCK MOVING');
+  add(...['KATEGORI', 'PART', 'TOTAL QTY', 'ESTIMASI NILAI', '% NILAI', 'STATUS', 'REKOMENDASI'].map(v => ({ v, f: 'h' })));
+  CATS.forEach(c => { const x = cat[c[0]]; add({ v: c[1], f: 'b' }, { v: x.n, f: 'n' }, { v: x.q, f: 'n' }, { v: x.v, f: 'rp' }, { v: catTot.v ? x.v / catTot.v : 0, f: 'pct' }, c[2], c[3]); });
+  add({ v: 'TOTAL', f: 'b' }, { v: catTot.n, f: 'nb' }, { v: catTot.q, f: 'nb' }, { v: catTot.v, f: 'rpb' }, { v: catTot.v ? 1 : 0, f: 'pctb' });
+  add('Berdasarkan delivery 6 bulan terakhir (FAST: >3 bulan bergerak, MEDIUM: 3, SLOW: 1–2, DEADSTOCK: ada stok tanpa delivery).');
+  add();
+  sec('TOP 20 PARTS DELIVERY (6 BULAN)');
+  add(...['NO', 'PART NUMBER', 'DETAIL', 'TOTAL QTY', 'BIN'].map(v => ({ v, f: 'h' })));
+  if (top.length) top.forEach((a, i) => add(i + 1, a.p.partNo, a.p.name, { v: a.T, f: 'n' }, a.p.location || '')); else add('Belum ada delivery.');
+  add();
+  sec('TOP 10 DEAD STOCK (NILAI)');
+  add(...['NO', 'PART NUMBER', 'DETAIL', 'MODEL', 'QTY', 'NILAI'].map(v => ({ v, f: 'h' })));
+  if (dead.length) dead.forEach((a, i) => add(i + 1, a.p.partNo, a.p.name, a.p.model || '', { v: a.soh, f: 'n' }, { v: a.soh * (a.p.price || 0), f: 'rp' })); else add('Tidak ada dead stock.');
+  add();
+  add('Catatan: Commited, Stock Free, Incoming, status urgensi, serta PO terbuka mengikuti kondisi saat file ini dibuat (' + fmtD(today()) + ').');
+  const dashSheet = () => {
+    const ws = X.utils.aoa_to_sheet(dR.map(r => r.map(c => c && typeof c === 'object' ? c.v : c)));
+    const bd = { style: 'thin', color: { rgb: 'D1D5DB' } }, box = { top: bd, bottom: bd, left: bd, right: bd };
+    const FMT = { rp: '"Rp" #,##0', n: '#,##0', pct: '0.0%' };
+    dR.forEach((r, ri) => r.forEach((c, ci) => {
+      const ref = X.utils.encode_cell({ r: ri, c: ci }), cell = ws[ref]; if (!cell) return;
+      const f = c && typeof c === 'object' ? c.f : '', base = f.replace(/b$/, ''), bold = f === 'b' || /b$/.test(f) && f !== 'b' && FMT[base];
+      if (f === 'title') cell.s = { font: { bold: true, sz: 16 } };
+      else if (f === 'sec') cell.s = { font: { bold: true, sz: 12, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '16181D' } } };
+      else if (f === 'h') cell.s = { font: { bold: true }, fill: { fgColor: { rgb: 'FFD45C' } }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border: box };
+      else if (FMT[base]) { cell.z = FMT[base]; cell.s = { numFmt: FMT[base], font: { bold: !!bold }, border: box }; }
+      else if (f === 'b') cell.s = { font: { bold: true }, border: box };
+      else if (ri > 1 && dR[ri].length > 1) cell.s = { border: box };
+      else cell.s = { font: { italic: true, color: { rgb: '6B7280' } } };
+    }));
+    ws['!merges'] = merges; ws['!cols'] = [36, 20, 34, 18, 12, 12, 22].map(w => ({ wch: w }));
+    return ws;
+  };
   const wb = X.utils.book_new();
+  X.utils.book_append_sheet(wb, dashSheet(), 'DASHBOARD');
   X.utils.book_append_sheet(wb, sheet([hSoh, ...dSoh], [6, 18, 14, 38, 10, 10, 10, 8, 10, ...SOH_OUT.map(() => 10), 9, 10, 11, 10, 11]), 'DATA SOH');
   X.utils.book_append_sheet(wb, sheet([['TGL', 'PART NUMBER', 'FORM/CUSTOMER', 'BPB/GR/GI', 'IN', 'OUT', 'BIN', 'DETAIL', 'FORM/TO', 'EKPEDISI', 'PO CUST/REQ', 'AWB/RESI', 'REMARK'], ...dIO], [11, 18, 30, 18, 6, 6, 9, 34, 16, 14, 22, 16, 22]), 'PART IN-OUT');
   const buf = X.write(wb, { bookType: 'xlsx', type: 'array' });
