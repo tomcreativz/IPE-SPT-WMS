@@ -89,6 +89,12 @@ h2{font-size:14px;margin:0 0 12px;font-weight:700}
 .bar .grow{flex:1}
 .bar input,.bar select{padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;background:#fff;min-width:0}
 .bar input[type=search]{min-width:220px}
+.msel{position:relative}.msel>summary{list-style:none;cursor:pointer;padding:8px 30px 8px 10px;border:1px solid #d1d5db;border-radius:8px;background:#fff;white-space:nowrap;min-width:170px;max-width:260px;overflow:hidden;text-overflow:ellipsis;position:relative;user-select:none}
+.msel>summary::-webkit-details-marker{display:none}.msel>summary::after{content:"";position:absolute;right:11px;top:50%;width:7px;height:7px;border-right:2px solid #374151;border-bottom:2px solid #374151;transform:translateY(-70%) rotate(45deg)}
+.msel[open]>summary{outline:2px solid var(--y2);border-color:var(--y)}.msel>summary.on{border-color:var(--y);background:#fffbeb;font-weight:600}
+.msel-p{position:absolute;z-index:40;top:calc(100% + 4px);left:0;min-width:230px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.14);padding:6px}
+.msel-p label{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:6px;cursor:pointer;white-space:nowrap}.msel-p label:hover{background:#f4f5f7}
+.msel-p input{width:16px;height:16px;margin:0;accent-color:#16181d}.msel-f{display:flex;justify-content:space-between;gap:6px;border-top:1px solid var(--line);margin-top:4px;padding-top:6px}
 .btn{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:8px 13px;cursor:pointer;font-weight:600;font-size:13px;white-space:nowrap;text-align:center;line-height:1.25}
 .btn:hover{background:#f3f4f6}
 .btn.primary{background:var(--y);border-color:var(--y);color:var(--ink)}
@@ -293,7 +299,7 @@ let sb = null, db = null, uid = null, myRole = '', myEmail = '', PROFILES = [];
 let canWrite = false, canPO = false, canCust = false, isFull = false, loadFailed = false;
 let lineMap = new Map(), stockMap = new Map(), partMap = new Map(), custMap = new Map(), suppMap = new Map(), poMap = new Map(), commit = new Map(), delivIdx = new Map(), reqIdx = new Map();
 const names = {};
-const F = { dash: { year: new Date().getFullYear() }, so: { q: '', per: '', st: '', sel: new Set() }, cek: { text: '' }, rep: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', mv: '', urg: '', active: true }, all: { q: '', from: '', to: '', kind: '', dir: '' }, soh: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', active: true, moved: false }, parts: { q: '', cat: '', st: '', hide: false, inc: '' }, in: { q: '', from: '', to: '', kind: '' }, out: { q: '', from: '', to: '', kind: '' },
+const F = { dash: { year: new Date().getFullYear() }, so: { q: '', per: '', st: '', sel: new Set() }, cek: { text: '' }, rep: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', mv: [], urg: [], active: true }, all: { q: '', from: '', to: '', kind: '', dir: '' }, soh: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', active: true, moved: false }, parts: { q: '', cat: '', st: '', hide: false, inc: '' }, in: { q: '', from: '', to: '', kind: '' }, out: { q: '', from: '', to: '', kind: '' },
   kartu: { part: '', from: '', to: '' }, cust: { q: '', grp: '' }, supp: { q: '' }, po: { q: '', st: '', sort: '', from: '', to: '' } };
 
 const IN_TYPES = ['IN', 'RETURN CUSTOMER', 'SALDO AWAL', 'KOREKSI (+)'];
@@ -665,6 +671,19 @@ function analyze(ym, sohOf) {
   return R;
 }
 const urgChip = u => ({ 'ORDER SEKARANG!': 'bad', 'SEGERA ORDER': 'warn', 'AMAN': 'ok', 'STOK CUKUP': 'ok', 'TIDAK BERGERAK': 'gray' }[u] || 'gray');
+/* Filter pilihan ganda (daftar centang). sel = array nilai terpilih; kosong berarti semua. */
+const mselSum = (sel, all) => !sel.length || sel.length === all.length ? all.label : sel.length <= 2 ? sel.join(', ') : sel.length + ' ' + all.unit + ' dipilih';
+function mselHTML(id, opts, sel, label, unit, chip) {
+  const meta = Object.assign([...opts], { label, unit });
+  return `<details class="msel" id="${id}"><summary class="${sel.length ? 'on' : ''}" title="${esc(sel.join(', ') || label)}">${esc(mselSum(sel, meta))}</summary><div class="msel-p">${opts.map(o => `<label><input type="checkbox" data-ms="${id}" value="${esc(o)}" ${sel.includes(o) ? 'checked' : ''}><span class="chip ${chip(o)}">${esc(o)}</span></label>`).join('')}<div class="msel-f"><button type="button" class="btn sm" data-act="ms-all" data-id="${id}">Semua</button><button type="button" class="btn sm" data-act="ms-close" data-id="${id}">Tutup</button></div></div></details>`;
+}
+function mselRead(id, opts, label, unit) {
+  const el = document.getElementById(id); if (!el) return [];
+  const sel = [...el.querySelectorAll('input[data-ms]:checked')].map(x => x.value), sm = el.querySelector('summary');
+  sm.textContent = mselSum(sel, Object.assign([...opts], { label, unit })); sm.title = sel.join(', ') || label; sm.classList.toggle('on', sel.length > 0);
+  return sel;
+}
+document.addEventListener('click', e => document.querySelectorAll('details.msel[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
 const mvChip = m => ({ FAST: 'ok', MEDIUM: 'info', SLOW: 'warn', DEADSTOCK: 'bad' }[m] || 'gray');
 
 /* ============ GRAFIK REVENUE (garis halus + area) ============ */
@@ -3455,23 +3474,27 @@ let _an = { ver: -1, ym: '', v: null };
 function analysisNow() { const ym = curYM(); if (_an.ver !== dataVer || _an.ym !== ym) _an = { ver: dataVer, ym, v: analyze(ym) }; return _an.v; }
 
 /* ============ LAPORAN RE-ORDER ============ */
+const MV_OPTS = ['FAST', 'MEDIUM', 'SLOW', 'DEADSTOCK'], URG_OPTS = ['ORDER SEKARANG!', 'SEGERA ORDER', 'AMAN', 'STOK CUKUP', 'TIDAK BERGERAK'];
 function viewReorder() {
   let rows = [], page = 0; const PS = 100, st = F.rep;
   return {
     shell: `${loadNoteHTML}<div class="bar">
       <label class="mut">Per bulan <input type="month" id="ym" value="${st.ym}"></label>
       <input type="search" id="q" placeholder="Cari part number / deskripsi / model…" value="${esc(st.q)}">
-      <select id="mv"><option value="">Semua movement</option>${['FAST', 'MEDIUM', 'SLOW', 'DEADSTOCK'].map(s => `<option ${st.mv === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
-      <select id="urg"><option value="">Semua urgensi</option>${['ORDER SEKARANG!', 'SEGERA ORDER', 'AMAN', 'STOK CUKUP', 'TIDAK BERGERAK'].map(s => `<option ${st.urg === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+      ${mselHTML('mv', MV_OPTS, st.mv, 'Semua movement', 'movement', mvChip)}
+      ${mselHTML('urg', URG_OPTS, st.urg, 'Semua urgensi', 'urgensi', urgChip)}
       <label class="mut" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="act" ${st.active ? 'checked' : ''}> Sembunyikan yang tidak aktif</label>
       <span class="grow"></span><button class="btn" data-act="csv">Export CSV</button>${canWrite ? '<button class="btn primary" data-act="mkso">Buat Stock Order dari saran</button>' : ''}</div>
       <p class="mut" style="margin:-4px 0 12px;font-size:12.5px">Window analisis: 6 bulan penuh sebelum bulan terpilih (mis. November → data Mei–Oktober, Desember → Juni–November). MIN = (SHIP + SS) × rata-rata, MAX = (SHIP + SS + FREQ) × rata-rata. SHIP, SS, FREQ (dalam bulan) diatur per part di Database Spare Part (default 1). Total available = stock free + incoming Stock Order.</p>
     <div class="tw"><div id="tbl"></div></div><div class="bar" style="margin-top:10px;justify-content:center" id="pg"></div>`,
     input(e) {
-      const k = { ym: 'ym', q: 'q', mv: 'mv', urg: 'urg' }[e.target.id]; if (k) { if (k === 'ym' && !e.target.value) return; st[k] = e.target.value; }
+      const ms = e.target.dataset?.ms; if (ms) { st[ms] = ms === 'mv' ? mselRead('mv', MV_OPTS, 'Semua movement', 'movement') : mselRead('urg', URG_OPTS, 'Semua urgensi', 'urgensi'); page = 0; return this.fill(); }
+      const k = { ym: 'ym', q: 'q' }[e.target.id]; if (k) { if (k === 'ym' && !e.target.value) return; st[k] = e.target.value; }
       if (e.target.id === 'act') st.active = e.target.checked; page = 0; this.fill();
     },
-    act(a) {
+    act(a, id) {
+      if (a === 'ms-close') { const d = document.getElementById(id); if (d) d.open = false; return; }
+      if (a === 'ms-all') { document.querySelectorAll(`#${id} input[data-ms]`).forEach(x => { x.checked = false; }); st[id] = id === 'mv' ? mselRead('mv', MV_OPTS, 'Semua movement', 'movement') : mselRead('urg', URG_OPTS, 'Semua urgensi', 'urgensi'); page = 0; return this.fill(); }
       if (a === 'prev') { page = Math.max(0, page - 1); this.fill(); } if (a === 'next') { page++; this.fill(); }
       if (a === 'mkso') pickSOMovement(rows.filter(r => r.sug > 0));
       if (a === 'csv') { const yr = +st.ym.slice(0, 4); exportCSV('laporan-reorder-' + st.ym, [['PART NUMBER', 'DESCRIPTION', 'MODEL', 'SOH', 'STOK FREE', 'PRICE', ...BULAN.map(b => b + ' ' + yr), 'SUM/6 MONTH', 'AVRG 6M', 'MIN', 'MAX', 'MOVEMENT', 'INCOMING', 'TOTAL AVAILABLE', 'RE-ORDER SUGGESTION', 'SHIP', 'SS', 'FREQ', 'BULAN BERTAHAN', 'STATUS URGENSI'],
@@ -3479,7 +3502,7 @@ function viewReorder() {
     },
     fill() {
       const A = analyze(st.ym), q = st.q.toLowerCase(), yr = +st.ym.slice(0, 4);
-      rows = [...A.values()].filter(r => (!st.active || r.mv || r.T > 0 || r.soh > 0 || r.inc > 0) && (!st.mv || r.mv === st.mv) && (!st.urg || r.urg === st.urg) && (!q || [r.p.partNo, r.p.name, r.p.model].join(' ').toLowerCase().includes(q))).sort((a, b) => byText(a.p.partNo, b.p.partNo));
+      rows = [...A.values()].filter(r => (!st.active || r.mv || r.T > 0 || r.soh > 0 || r.inc > 0) && (!st.mv.length || st.mv.includes(r.mv)) && (!st.urg.length || st.urg.includes(r.urg)) && (!q || [r.p.partNo, r.p.name, r.p.model].join(' ').toLowerCase().includes(q))).sort((a, b) => byText(a.p.partNo, b.p.partNo));
       const pages = Math.max(1, Math.ceil(rows.length / PS)); if (page >= pages) page = pages - 1; const sl = rows.slice(page * PS, page * PS + PS);
       $('#tbl').innerHTML = rows.length ? `<table class="stk1"><thead><tr><th>Part number</th><th>Description</th><th>Model</th><th class="n">SOH</th><th class="n">Free</th><th class="n">Price</th>${BULAN.map(b => `<th class="n">${b}</th>`).join('')}<th class="n">Σ 6 bln</th><th class="n">Avg</th><th class="n">Min</th><th class="n">Max</th><th>Movement</th><th class="n">Incoming</th><th class="n">Avail</th><th class="n">Saran order</th><th class="n">Bln bertahan</th><th>Status urgensi</th></tr></thead><tbody>${sl.map(r => `<tr><td class="mono"><b>${esc(r.p.partNo)}</b></td><td>${esc(r.p.name)}</td><td>${esc(r.p.model || '')}</td><td class="n">${fmtN(r.soh)}</td><td class="n ${r.free < 0 ? 'out' : ''}">${fmtN(r.free)}</td><td class="n">${fmtN(r.p.price)}</td>${yearVals(r.p.id, yr).map(v => `<td class="n">${v ? fmtN(v) : ''}</td>`).join('')}<td class="n"><b>${fmtN(r.T)}</b></td><td class="n">${fmtN(r.avg)}</td><td class="n">${fmtN(r.min)}</td><td class="n">${fmtN(r.max)}</td><td>${r.mv ? `<span class="chip ${mvChip(r.mv)}">${r.mv}</span>` : ''}</td><td class="n">${r.inc ? fmtN(r.inc) : ''}</td><td class="n">${fmtN(r.avail)}</td><td class="n"><b>${r.sug ? fmtN(r.sug) : ''}</b></td><td class="n">${r.lasts == null ? '∞' : r.lasts}</td><td><span class="chip ${urgChip(r.urg)}">${r.urg}</span></td></tr>`).join('')}</tbody></table>` : empty(S.parts.length ? 'Tidak ada part yang cocok.' : (loaded.parts ? 'Belum ada spare part.' : 'Memuat…'));
       $('#pg').innerHTML = rows.length > PS ? `<button class="btn sm" data-act="prev" ${page === 0 ? 'disabled' : ''}>‹ Sebelumnya</button><span class="mut">Halaman ${page + 1} / ${pages} · ${fmtN(rows.length)} part</span><button class="btn sm" data-act="next" ${page >= pages - 1 ? 'disabled' : ''}>Berikutnya ›</button>` : `<span class="mut">${fmtN(rows.length)} part</span>`;
