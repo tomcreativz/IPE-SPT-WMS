@@ -198,8 +198,10 @@ table.pt{table-layout:fixed;min-width:1000px}table.pt td{overflow:hidden;text-ov
 #login h2{font-size:18px;margin:0 0 4px}#login p{margin:0 0 18px;color:var(--mut);font-size:13px}
 #login .f{margin-bottom:12px}#login .btn{width:100%;padding:10px}
 .top-r{display:flex;align-items:center;gap:10px}
+#tgl{font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap;padding-right:10px;border-right:1px solid var(--line)}#tgl-m{display:none}
+@media(max-width:560px){#top{flex-wrap:wrap}header#top h1{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tgl{display:none}#tgl-m{display:block;order:9;width:100%;font-size:11.5px;font-weight:600;color:var(--mut);margin-top:2px}}
 #app.nosb #side{display:none}#app.nosb #main{max-width:none}#sbtog{margin-right:10px;font-size:18px;line-height:1;padding:6px 10px}#top{display:flex;align-items:center}#top h1{flex:1;margin:0}
-@media(max-width:820px){#app{flex-direction:column}#side{width:100%;height:auto;position:static}nav{flex-direction:row;overflow-x:auto;padding:8px}nav a{white-space:nowrap}nav .sep{display:none}.brand{padding:12px 14px}#main{padding:16px 14px 50px;min-width:0}#top{padding:10px 12px;gap:8px}#top h1{font-size:15.5px;flex:1 1 auto;min-width:0;line-height:1.2}#who{display:none}.top-r{display:flex;gap:6px;align-items:center;flex:none}#sbtog{margin-right:0}}
+@media(max-width:820px){#app{flex-direction:column}#side{width:100%;height:auto;position:static}nav{flex-direction:row;overflow-x:auto;padding:8px}nav a{white-space:nowrap}nav .sep{display:none}.brand{padding:12px 14px}#main{padding:16px 14px 50px;min-width:0}#top{padding:10px 12px;gap:8px}#top h1{font-size:15.5px;flex:1 1 auto;min-width:0;line-height:1.2}#who{display:none}#tgl{font-size:11.5px;padding-right:6px}.top-r{display:flex;gap:6px;align-items:center;flex:none}#sbtog{margin-right:0}}
 .chk-inline{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;white-space:nowrap;padding:0 4px}.chk-inline input{width:auto;padding:0;border:0;margin:0;accent-color:var(--y)}
 @media(max-width:720px){
   #tbl .cekt,#tbl .cekt tbody{display:block;width:100%}#tbl .cekt thead{display:none}
@@ -240,7 +242,7 @@ tr.anr,.hb.anr,td.anr{cursor:pointer}tr.anr:hover td,td.anr:hover{background:#ff
     <nav id="nav"></nav>
   </aside>
   <div id="content">
-    <header id="top"><button class="btn sm" id="sbtog" type="button" title="Sembunyikan / tampilkan menu samping" aria-label="Sembunyikan atau tampilkan menu samping">☰</button><h1 id="title">Dashboard</h1><span class="top-r"><span class="mut" id="who" style="font-size:12px"></span><span class="role" id="role">Memuat…</span><button class="btn sm" id="pwa" hidden title="Pasang sebagai aplikasi di perangkat ini">⬇ Instal</button><button class="btn sm" id="logout" hidden>Keluar</button></span></header>
+    <header id="top"><button class="btn sm" id="sbtog" type="button" title="Sembunyikan / tampilkan menu samping" aria-label="Sembunyikan atau tampilkan menu samping">☰</button><h1 id="title">Dashboard</h1><span id="tgl-m"></span><span class="top-r"><span id="tgl" aria-live="off"></span><span class="mut" id="who" style="font-size:12px"></span><span class="role" id="role">Memuat…</span><button class="btn sm" id="pwa" hidden title="Pasang sebagai aplikasi di perangkat ini">⬇ Instal</button><button class="btn sm" id="logout" hidden>Keluar</button></span></header>
     <main id="main"><div class="empty">Memuat data…</div></main>
   </div>
 </div>
@@ -265,6 +267,17 @@ const fmtRpC = n => 'Rp ' + cmp(n);
 const rpC = n => `<span title="${fmtRp(n)}">${fmtRpC(n)}</span>`;
 const fmtD = iso => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+/* Tanggal hari ini di bilah atas. Diperbarui tiap menit agar berganti sendiri lewat tengah malam. Di layar sempit memakai format pendek. */
+(function showToday() {
+  const el = document.getElementById('tgl'), em = document.getElementById('tgl-m'); if (!el) return;
+  const put = () => {
+    const d = new Date(), narrow = window.innerWidth <= 820;
+    el.textContent = d.toLocaleDateString('id-ID', narrow ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    el.title = d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    if (em) em.textContent = el.title;
+  };
+  put(); setInterval(put, 60000); window.addEventListener('resize', put);
+})();
 const byText = (a, b) => String(a || '').localeCompare(String(b || ''), 'id');
 function toast(msg, type) {
   const w = $('#toast'), d = document.createElement('div');
