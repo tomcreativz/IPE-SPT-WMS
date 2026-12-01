@@ -170,6 +170,9 @@ table.pt{table-layout:fixed;min-width:1000px}table.pt td{overflow:hidden;text-ov
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 .f{display:flex;flex-direction:column;gap:5px}
 .f.s2{grid-column:span 2}
+.cac{position:relative}.cac-l{position:absolute;z-index:60;top:calc(100% + 4px);left:0;right:0;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.14);padding:4px;max-height:290px;overflow:auto}
+.cac-o{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:6px;cursor:pointer;font:inherit;font-size:14px;color:inherit}.cac-o.on,.cac-o:hover{background:#fff4cc}
+.cac-o small{display:block;font-size:11.5px;color:#6b7280}.cac-o mark{background:none;color:inherit;font-weight:700;text-decoration:underline}.cac-o.new{color:#b45309;font-weight:600;border-top:1px solid #f0f1f3;border-radius:0 0 6px 6px}.cac-e{padding:8px 10px;font-size:13px;color:#6b7280}
 .f span{font-size:12px;font-weight:600;color:#4b5563}
 .f input,.f select,.f textarea{padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;background:#fff;width:100%}
 .f input:focus,.f select:focus,.f textarea:focus,.bar input:focus,.bar select:focus{outline:2px solid var(--y2);border-color:var(--y)}
@@ -2657,7 +2660,7 @@ function poForm(id, preset = {}) {
   const po = id ? poMap.get(id) : { ...preset };
   const m = modal(`<h3>${id ? 'Edit' : 'Tambah'} PO Customer</h3><form id="pf"><div class="grid">
     ${fld('No. PO / QT *', 'poNo', { val: po.poNo || '', attrs: 'required', ph: 'mis. QT 26250061' })}
-    ${fld('Customer *', 'customerId', { val: po.customerId || '', opts: [['', '— pilih customer —'], ...(canCust ? [['__new', '➕ Customer baru…']] : []), ...S.customers.slice().sort((a, b) => byText(a.name, b.name)).map(c => [c.id, c.name])], attrs: 'required' })}
+    <div class="f s1"><span>Customer *</span><div class="cac"><input id="custq" autocomplete="off" required placeholder="Ketik nama customer…" value="${esc(custMap.get(po.customerId)?.name || '')}"><input type="hidden" name="customerId" value="${esc(custMap.has(po.customerId) ? po.customerId : '')}"><div class="cac-l" hidden></div></div></div>
     ${fld('Grup / Kategori', 'plant', { val: po.plant || '', list: 'plantlist', ph: 'pilih: nama grup, BUNDLING, atau SERVICE' })}
     ${fld('Tanggal PO', 'date', { type: 'date', val: po.date || today(), attrs: 'required' })}
     ${fld('Catatan', 'note', { type: 'textarea', span: 2, val: po.note || '' })}
@@ -2671,7 +2674,42 @@ function poForm(id, preset = {}) {
   <div style="padding:8px 10px;border-top:1px solid #f0f1f3"><button type="button" class="btn sm" data-x="addl">+ Tambah baris</button> <button type="button" class="btn sm" data-x="paste">📋 Tempel tabel dari SAP</button> <span class="mut" style="font-size:12px">Keterangan terisi otomatis: LENGKAP bila stock free masih mencukupi, KURANG bila tidak.</span></div></div></form>
   <div class="err" id="perr"></div><div class="actions"><button class="btn" data-x="c">Batal</button><button class="btn primary" data-x="s">Simpan PO</button></div>`, { wide: true });
   const el = m.el, ls = $('#ls', el), CF = $('[name=customerId]', el), ncb = $('#ncbox', el);
-  CF.addEventListener('change', () => { ncb.hidden = CF.value !== '__new'; if (!ncb.hidden) $('[name=newName]', el).focus(); const pf = $('[name=plant]', el), g = (custMap.get(CF.value)?.group || '').trim().toUpperCase(); if (pf && g && !pf.value.trim()) pf.value = g; });
+  /* Customer: ketik dulu, lalu pilih dari saran yang cocok (nama atau grup). Pilihan "Tambah customer baru" muncul bila nama belum ada. */
+  const CQ = $('#custq', el), CL = $('.cac-l', CQ.parentNode); let cOpts = [], cAct = -1;
+  const cNorm = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  const cExact = t => { const k = cNorm(t); return k ? S.customers.find(c => cNorm(c.name) === k) : null; };
+  const cHi = (txt, words) => { let h = esc(txt); for (const w of words) h = h.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>'); return h; };
+  function pickCust(cid, nm) {
+    CF.value = cid; CL.hidden = true;
+    if (cid === '__new') { ncb.hidden = false; const nn = $('[name=newName]', el); nn.value = nm; nn.focus(); return; }
+    ncb.hidden = true; const c = custMap.get(cid); if (c) CQ.value = c.name;
+    const pf = $('[name=plant]', el), g = (c?.group || '').trim().toUpperCase(); if (pf && g && !pf.value.trim()) pf.value = g;
+  }
+  function custList() {
+    const t = CQ.value.trim(), ws = cNorm(t).split(' ').filter(Boolean);
+    if (!ws.length) { CL.hidden = true; cOpts = []; return; }
+    const hits = S.customers.map(c => { const n = cNorm(c.name), hay = n + ' ' + cNorm(c.group); if (!ws.every(w => hay.includes(w))) return null; return { c, r: n.startsWith(ws[0]) ? 0 : (' ' + n).includes(' ' + ws[0]) ? 1 : 2 }; })
+      .filter(Boolean).sort((a, b) => a.r - b.r || byText(a.c.name, b.c.name)).slice(0, 8).map(x => x.c);
+    cOpts = hits.map(c => ({ id: c.id, nm: c.name }));
+    if (canCust && !cExact(t)) cOpts.push({ id: '__new', nm: t });
+    cAct = cOpts.length ? 0 : -1;
+    CL.innerHTML = cOpts.length ? cOpts.map((o, i) => o.id === '__new'
+      ? `<button type="button" class="cac-o new" data-i="${i}">➕ Tambah customer baru: “${esc(o.nm)}”</button>`
+      : `<button type="button" class="cac-o" data-i="${i}">${cHi(o.nm, ws)}${custMap.get(o.id)?.group ? `<small>${esc(custMap.get(o.id).group)}</small>` : ''}</button>`).join('')
+      : '<div class="cac-e">Customer tidak ditemukan. Minta Warehouseman/PSSR menambahkannya di Database Customer.</div>';
+    CL.hidden = false; custMark();
+  }
+  const custMark = () => CL.querySelectorAll('.cac-o').forEach((b, i) => b.classList.toggle('on', i === cAct));
+  CQ.addEventListener('input', () => { const ex = cExact(CQ.value); CF.value = ex ? ex.id : ''; if (CF.value !== '__new') ncb.hidden = true; custList(); });
+  CQ.addEventListener('focus', () => { if (CQ.value.trim() && !CF.value) custList(); });
+  CQ.addEventListener('keydown', e => {
+    if (CL.hidden || !cOpts.length) { if (e.key === 'ArrowDown' && CQ.value.trim()) { custList(); e.preventDefault(); } return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cAct = (cAct + (e.key === 'ArrowDown' ? 1 : -1) + cOpts.length) % cOpts.length; custMark(); CL.querySelectorAll('.cac-o')[cAct]?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter' && cAct >= 0) { e.preventDefault(); pickCust(cOpts[cAct].id, cOpts[cAct].nm); }
+    else if (e.key === 'Escape') { e.stopPropagation(); CL.hidden = true; }
+  });
+  CL.addEventListener('mousedown', e => { const b = e.target.closest('.cac-o'); if (!b) return; e.preventDefault(); const o = cOpts[+b.dataset.i]; if (o) pickCust(o.id, o.nm); });
+  CQ.addEventListener('blur', () => setTimeout(() => { if (document.activeElement === CQ) return; CL.hidden = true; if (CF.value === '__new') return; const ex = custMap.get(CF.value) || cExact(CQ.value); if (ex) pickCust(ex.id); }, 120));
   const ownC = new Map(); if (id && po.status !== 'batal') for (const l of poInfo(po).lines) ownC.set(l.partId, (ownC.get(l.partId) || 0) + l.sisa);
   function calcKet() {
     const tot = new Map(); for (const r of ls.children) { const p = partFromText($('.lp', r).value), q = parseFloat($('.lq', r).value) || 0; if (p) tot.set(p.id, (tot.get(p.id) || 0) + q); }
@@ -2722,6 +2760,7 @@ function poForm(id, preset = {}) {
       const f = $('#pf', el), err = $('#perr', el); err.textContent = '';
       if (!f.reportValidity()) return;
       const v = Object.fromEntries(new FormData(f));
+      if (!v.customerId) { const ex = cExact(CQ.value); if (ex) { pickCust(ex.id); v.customerId = ex.id; } else { err.textContent = `Customer “${CQ.value.trim()}” belum ada di database. Pilih dari daftar saran${canCust ? ' atau pilih “Tambah customer baru”' : ''}.`; CQ.focus(); custList(); return; } }
       const items = [];
       for (const r of ls.children) {
         const raw = $('.lp', r).value.trim(), q = parseFloat($('.lq', r).value);
@@ -2738,7 +2777,7 @@ function poForm(id, preset = {}) {
       if (v.customerId === '__new') {
         const nm = (v.newName || '').trim(); if (!nm) { err.textContent = 'Isi nama customer baru.'; return; }
         const dup = S.customers.find(c => normName(c.name) === normName(nm) || custKey(c.name) === custKey(nm));
-        if (dup) { v.customerId = dup.id; CF.value = dup.id; ncb.hidden = true; toast('Customer “' + dup.name + '” sudah ada, memakai yang itu.'); } else newCust = { name: nm, group: (v.newGroup || '').trim() };
+        if (dup) { v.customerId = dup.id; CF.value = dup.id; CQ.value = dup.name; ncb.hidden = true; toast('Customer “' + dup.name + '” sudah ada, memakai yang itu.'); } else newCust = { name: nm, group: (v.newGroup || '').trim() };
       }
       b.disabled = true;
       const data = { poNo: v.poNo.trim(), customerId: v.customerId, plant: (v.plant || '').trim(), date: v.date, note: (v.note || '').trim(), items, updatedAt: nowISO() };
