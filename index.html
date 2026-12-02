@@ -3389,6 +3389,8 @@ function viewSO() {
       if (a === 'add') soForm();
       if (a === 'xso') importSOFromSOH();
       if (a === 'del') delSO(id);
+      if (a === 'edit') soEditForm(id);
+      if (a === 'permany') soPeriodMany(ids, () => { sel.clear(); this.fill(); });
       if (a === 'done') guarded(() => db.doc('sorders/' + id).update({ done: !S.sorders.find(x => x.id === id)?.done })).then(ok => ok && toast('Status diperbarui'));
       if (a === 'csv') exportCSV('stock-order', [['TGL', 'PN', 'DESCRIPTION', 'PERIODE SO', 'MOVEMENT', 'REQ SO', 'DITERIMA', 'SISA', 'STATUS'], ...rows.map(l => { const p = partMap.get(l.partId) || {}, i = soLineInfo(l); return [fmtD(l.date), p.partNo, p.name, l.period, analysisNow().get(l.partId)?.mv || '', l.req, i.rec, i.sisa, i.st]; })]);
     },
@@ -3399,10 +3401,57 @@ function viewSO() {
       const q = F.so.q.toLowerCase();
       rows = S.sorders.filter(l => { const p = partMap.get(l.partId); return p && (!F.so.per || l.period === F.so.per) && (!F.so.st || soLineInfo(l).st === F.so.st) && (!q || (p.partNo + ' ' + p.name).toLowerCase().includes(q)); }).sort((a, b) => (b.date + b.period).localeCompare(a.date + a.period));
       const sel = (F.so.sel = F.so.sel || new Set()); for (const i of [...sel]) if (!S.sorders.some(x => x.id === i)) sel.delete(i);
-      const bk = $('#bk'); if (bk) bk.innerHTML = canWrite && sel.size ? `<button class="btn" data-act="closemany">Tutup (C) ${sel.size}</button><button class="btn" data-act="openmany">Buka lagi</button>${isFull ? `<button class="btn danger" data-act="delmany">Hapus (${sel.size})</button>` : ''}<button class="btn" data-act="clrsel">Batal pilih</button>` : '';
-      $('#tbl').innerHTML = rows.length ? `<table><thead><tr>${canWrite ? `<th style="width:44px"><input type="checkbox" id="selall" ${rows.every(x => sel.has(x.id)) ? 'checked' : ''} title="Pilih semua yang tampil" style="width:18px;height:18px"></th>` : ''}<th>Tgl</th><th>Part number</th><th>Description</th><th>Periode SO</th><th>Movement</th><th class="n">Req SO</th><th class="n">Diterima</th><th class="n">Sisa</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(l => { const p = partMap.get(l.partId), i = soLineInfo(l), mv = A.get(l.partId)?.mv || ''; return `<tr ${sel.has(l.id) ? 'style="background:#fff8e1"' : ''}>${canWrite ? `<td><input type="checkbox" data-sel="${l.id}" ${sel.has(l.id) ? 'checked' : ''} style="width:18px;height:18px"></td>` : ''}<td>${fmtD(l.date)}</td><td class="mono"><b>${esc(p.partNo)}</b></td><td>${esc(p.name)}</td><td>${esc(l.period)}</td><td>${mv ? `<span class="chip ${mvChip(mv)}">${mv}</span>` : ''}</td><td class="n">${fmtN(i.req)}</td><td class="n">${fmtN(i.rec)}</td><td class="n"><b>${fmtN(i.sisa)}</b></td><td><span class="chip ${soChip(i.st)}">${l.done ? 'DONE (C)' : i.st}</span></td><td class="act">${canWrite ? `<button class="btn sm" data-act="done" data-id="${l.id}">${l.done ? 'Buka lagi' : 'Tutup (C)'}</button>` : ''}${isFull ? `<button class="btn sm" data-act="del" data-id="${l.id}">Hapus</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : empty(S.sorders.length ? 'Tidak ada baris yang cocok.' : (loaded.sorders ? 'Belum ada Stock Order. Klik “+ Stock Order” atau buat dari menu Laporan Re-order.' : 'Memuat…'));
+      const bk = $('#bk'); if (bk) bk.innerHTML = canWrite && sel.size ? `<button class="btn" data-act="closemany">Tutup (C) ${sel.size}</button><button class="btn" data-act="openmany">Buka lagi</button><button class="btn" data-act="permany">Ubah periode</button>${isFull ? `<button class="btn danger" data-act="delmany">Hapus (${sel.size})</button>` : ''}<button class="btn" data-act="clrsel">Batal pilih</button>` : '';
+      $('#tbl').innerHTML = rows.length ? `<table><thead><tr>${canWrite ? `<th style="width:44px"><input type="checkbox" id="selall" ${rows.every(x => sel.has(x.id)) ? 'checked' : ''} title="Pilih semua yang tampil" style="width:18px;height:18px"></th>` : ''}<th>Tgl</th><th>Part number</th><th>Description</th><th>Periode SO</th><th>Movement</th><th class="n">Req SO</th><th class="n">Diterima</th><th class="n">Sisa</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(l => { const p = partMap.get(l.partId), i = soLineInfo(l), mv = A.get(l.partId)?.mv || ''; return `<tr ${sel.has(l.id) ? 'style="background:#fff8e1"' : ''}>${canWrite ? `<td><input type="checkbox" data-sel="${l.id}" ${sel.has(l.id) ? 'checked' : ''} style="width:18px;height:18px"></td>` : ''}<td>${fmtD(l.date)}</td><td class="mono"><b>${esc(p.partNo)}</b></td><td>${esc(p.name)}</td><td>${esc(l.period)}</td><td>${mv ? `<span class="chip ${mvChip(mv)}">${mv}</span>` : ''}</td><td class="n">${fmtN(i.req)}</td><td class="n">${fmtN(i.rec)}</td><td class="n"><b>${fmtN(i.sisa)}</b></td><td><span class="chip ${soChip(i.st)}">${l.done ? 'DONE (C)' : i.st}</span></td><td class="act">${canWrite ? `<button class="btn sm" data-act="edit" data-id="${l.id}">Edit</button><button class="btn sm" data-act="done" data-id="${l.id}">${l.done ? 'Buka lagi' : 'Tutup (C)'}</button>` : ''}${isFull ? `<button class="btn sm" data-act="del" data-id="${l.id}">Hapus</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : empty(S.sorders.length ? 'Tidak ada baris yang cocok.' : (loaded.sorders ? 'Belum ada Stock Order. Klik “+ Stock Order” atau buat dari menu Laporan Re-order.' : 'Memuat…'));
     }
   };
+}
+/* Edit satu baris Stock Order: periode, tanggal, part, dan qty. Status diterima/sisa dihitung ulang otomatis dari periode + part. */
+function soEditForm(id) {
+  if (!canWrite) return denied();
+  const l = S.sorders.find(x => x.id === id); if (!l) { toast('Baris tidak ditemukan. Muat ulang halaman.', 'err'); return; }
+  const p0 = partMap.get(l.partId), A = analysisNow();
+  const m = modal(`<h3>Edit Stock Order</h3><form id="sef"><div class="grid">
+    ${fld('Periode SO *', 'period', { val: l.period || '', list: 'solist', attrs: 'required' })}${fld('Tanggal', 'date', { type: 'date', val: l.date || today(), attrs: 'required' })}
+    <label class="f s2"><span>Part *</span><input id="sep" list="plist" required autocomplete="off" placeholder="Ketik no. part / nama…" value="${esc(p0 ? partLabel(p0) : '')}"></label>
+    ${fld('Req qty *', 'req', { type: 'number', val: l.req ?? '', attrs: 'required min="0.0001" step="any"' })}
+    <div class="f"><span>Info part</span><div id="sei" class="mut" style="padding:9px 0"></div></div>
+  </div><datalist id="solist">${[...new Set(S.sorders.map(x => x.period).filter(Boolean))].map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist></form>
+  <p class="mut" style="font-size:12px;margin:8px 0 0">Jumlah <b>diterima</b> dihitung dari Barang Masuk yang kolom PO CUST/REQ-nya sama dengan Periode SO. Bila periode atau part diubah, jumlah diterima ikut menyesuaikan.</p>
+  <div class="err" id="seerr"></div><div class="actions"><button class="btn" data-x="c">Batal</button><button class="btn primary" data-x="s">Simpan</button></div>`);
+  const el = m.el, info = () => { const p = partFromText($('#sep', el).value), a = p && A.get(p.id); $('#sei', el).innerHTML = a ? `<span class="chip ${mvChip(a.mv)}">${a.mv || '-'}</span> Stok ${fmtN(a.soh)} · Saran ${fmtN(a.sug)}` : ''; };
+  info(); el.addEventListener('input', e => { if (e.target.id === 'sep') info(); });
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'c') return m.close();
+    const err = $('#seerr', el); err.textContent = ''; const f = $('#sef', el); if (!f.reportValidity()) return;
+    const v = Object.fromEntries(new FormData(f)), p = partFromText($('#sep', el).value), q = parseFloat(v.req), per = (v.period || '').trim();
+    if (!p) { err.textContent = 'Part tidak ditemukan. Pilih dari daftar saran.'; return; }
+    if (!(q > 0)) { err.textContent = 'Req qty harus lebih dari 0.'; return; }
+    if (!per) { err.textContent = 'Periode SO wajib diisi.'; return; }
+    const dup = S.sorders.find(x => x.id !== id && x.partId === p.id && String(x.period || '').trim().toUpperCase() === per.toUpperCase());
+    if (dup && !await confirmBox(`Part ${p.partNo} sudah ada di periode “${per}” (req ${fmtN(dup.req)}). Tetap simpan sebagai baris terpisah?`)) return;
+    b.disabled = true;
+    const ok = await guarded(() => db.doc('sorders/' + id).update({ period: per, date: v.date, partId: p.id, req: q }));
+    if (ok) { m.close(); toast('Stock Order diperbarui'); } else b.disabled = false;
+  });
+}
+/* Ubah Periode SO untuk beberapa baris terpilih sekaligus. */
+function soPeriodMany(ids, done) {
+  if (!canWrite) return denied(); if (!ids.length) return;
+  const cur = [...new Set(ids.map(i => S.sorders.find(x => x.id === i)?.period).filter(Boolean))];
+  const m = modal(`<h3>Ubah Periode SO</h3><p class="mut" style="margin:0 0 10px;font-size:13px">${ids.length} baris terpilih${cur.length ? ' (periode sekarang: ' + cur.map(esc).join(', ') + ')' : ''}.</p>
+  <form id="spf"><label class="f"><span>Periode SO baru *</span><input name="period" list="solist" required autocomplete="off" placeholder="mis. SO DESEMBER 2026"></label></form>
+  <datalist id="solist">${[...new Set(S.sorders.map(x => x.period).filter(Boolean))].map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+  <div class="err" id="sperr"></div><div class="actions"><button class="btn" data-x="c">Batal</button><button class="btn primary" data-x="s">Simpan</button></div>`);
+  const el = m.el; $('[name=period]', el).focus();
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'c') return m.close();
+    const per = ($('[name=period]', el).value || '').trim(); if (!per) { $('#sperr', el).textContent = 'Periode SO wajib diisi.'; return; }
+    b.disabled = true;
+    const ok = await guarded(async () => { for (const i of ids) await db.doc('sorders/' + i).update({ period: per }); });
+    if (ok) { m.close(); toast(`${ids.length} baris dipindah ke ${per}`); done && done(); } else b.disabled = false;
+  });
 }
 async function delSO(id) { if (!isFull) return denied(); if (await confirmBox('Hapus baris Stock Order ini?')) { if (await guarded(() => db.doc('sorders/' + id).delete())) toast('Dihapus'); } }
 const SO_MV = ['FAST', 'MEDIUM', 'SLOW', 'DEADSTOCK'];
