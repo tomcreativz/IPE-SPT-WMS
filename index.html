@@ -306,7 +306,7 @@ let sb = null, db = null, uid = null, myRole = '', myEmail = '', PROFILES = [];
 let canWrite = false, canPO = false, canCust = false, isFull = false, loadFailed = false;
 let lineMap = new Map(), stockMap = new Map(), partMap = new Map(), custMap = new Map(), suppMap = new Map(), poMap = new Map(), commit = new Map(), delivIdx = new Map(), reqIdx = new Map();
 const names = {};
-const F = { dash: { year: new Date().getFullYear() }, so: { q: '', per: '', st: '', sel: new Set() }, cek: { text: '' }, rep: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', mv: [], urg: [], active: true }, all: { q: '', from: '', to: '', kind: '', dir: '' }, soh: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', active: true, moved: false }, parts: { q: '', cat: '', st: '', hide: false, inc: '' }, in: { q: '', from: '', to: '', kind: '' }, out: { q: '', from: '', to: '', kind: '' },
+const F = { dash: { year: new Date().getFullYear() }, so: { q: '', per: '', st: '', sel: new Set() }, cek: { text: '' }, rep: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', mv: [], urg: [], active: true }, all: { q: '', from: '', to: '', kind: '', dir: '' }, soh: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', active: true, moved: false }, parts: { q: '', cat: '', st: '', hide: false, inc: '', only: false }, in: { q: '', from: '', to: '', kind: '' }, out: { q: '', from: '', to: '', kind: '' },
   kartu: { part: '', from: '', to: '' }, cust: { q: '', grp: '' }, supp: { q: '' }, po: { q: '', st: '', sort: '', from: '', to: '' } };
 
 const IN_TYPES = ['IN', 'RETURN CUSTOMER', 'SALDO AWAL', 'KOREKSI (+)'];
@@ -553,7 +553,9 @@ function route() {
   current = r[2]();
   main.innerHTML = current.shell;
   main.onclick = e => { const b = e.target.closest('[data-act]'); if (b && current.act) current.act(b.dataset.act, b.dataset.id, b); };
-  main.oninput = main.onchange = e => { if (current.input) current.input(e); };
+  /* Kotak teks/cari sudah ditangani oleh 'input'. Event 'change' (saat kehilangan fokus) diabaikan agar daftar tidak digambar ulang di antara tekan dan lepas klik, yang membuat klik pertama pada tombol di bawahnya hilang. */
+  main.oninput = e => { if (current.input) current.input(e); };
+  main.onchange = e => { const t = e.target; if (t && t.tagName === 'INPUT' && (t.type === 'search' || t.type === 'text')) return; if (current.input) current.input(e); };
   if (current.bind) current.bind();
   refresh();
 }
@@ -922,7 +924,8 @@ function viewParts() {
         delMany('parts', free, 'spare part', () => { sel.clear(); this.fill(); }, skip ? ` (${skip} part dilewati karena punya riwayat transaksi/PO)` : '');
       }
       if (a === 'bulk') bulkParts(ids, () => { sel.clear(); this.fill(); });
-      if (a === 'clrsel') { sel.clear(); this.fill(); }
+      if (a === 'clrsel') { sel.clear(); F.parts.only = false; this.fill(); }
+      if (a === 'onlysel') { F.parts.only = !F.parts.only; this.fill(); }
       if (a === 'kartu') { F.kartu.part = id; location.hash = '#kartu-stok'; }
       if (a === 'import') importParts();
       if (a === 'xl') importExcel();
@@ -934,9 +937,10 @@ function viewParts() {
       const cs = [...new Set(S.parts.map(p => p.category).filter(Boolean))].sort(byText);
       const cse = $('#cat'); if (cse) { cse.hidden = !cs.length; cse.innerHTML = '<option value="">Semua kategori</option>' + cs.map(c => `<option ${c === F.parts.cat ? 'selected' : ''}>${esc(c)}</option>`).join(''); }
       const q = F.parts.q.toLowerCase();
-      rows = S.parts.filter(p => (!q || [p.partNo, p.name, p.model, p.location, p.category].join(' ').toLowerCase().includes(q)) && (!F.parts.cat || p.category === F.parts.cat) && (!F.parts.st || partStatus(p).k === F.parts.st) && (!F.parts.hide || stock(p.id) > 0) && incOk(p, F.parts.inc)).sort((a, b) => byText(a.partNo, b.partNo));
+      const selP = (F.parts.sel = F.parts.sel || new Set()); if (!selP.size) F.parts.only = false;
+      rows = F.parts.only ? S.parts.filter(p => selP.has(p.id)).sort((a, b) => byText(a.partNo, b.partNo)) : S.parts.filter(p => (!q || [p.partNo, p.name, p.model, p.location, p.category].join(' ').toLowerCase().includes(q)) && (!F.parts.cat || p.category === F.parts.cat) && (!F.parts.st || partStatus(p).k === F.parts.st) && (!F.parts.hide || stock(p.id) > 0) && incOk(p, F.parts.inc)).sort((a, b) => byText(a.partNo, b.partNo));
       const sel = (F.parts.sel = F.parts.sel || new Set()); for (const i of [...sel]) if (!S.parts.some(x => x.id === i)) sel.delete(i);
-      const bk = $('#bk'); if (bk) bk.innerHTML = canWrite && sel.size ? (sel.size === 1 ? `<button class="btn primary" data-act="edit">Edit</button>${isFull ? '<button class="btn" data-act="del">Hapus</button>' : ''}` : `<button class="btn primary" data-act="bulk">Ubah Massal (${sel.size})</button>${isFull ? `<button class="btn" data-act="delmany">Hapus (${sel.size})</button>` : ''}`) + `<button class="btn" data-act="clrsel">Batal pilih (${sel.size})</button>` : '';
+      const bk = $('#bk'); if (bk) bk.innerHTML = canWrite && sel.size ? (sel.size === 1 ? `<button class="btn primary" data-act="edit">Edit</button>${isFull ? '<button class="btn" data-act="del">Hapus</button>' : ''}` : `<button class="btn primary" data-act="bulk">Ubah Massal (${sel.size})</button>${isFull ? `<button class="btn" data-act="delmany">Hapus (${sel.size})</button>` : ''}`) + `<button class="btn${F.parts.only ? ' primary' : ''}" data-act="onlysel" title="${F.parts.only ? 'Kembali menampilkan semua spare part sesuai filter' : 'Sembunyikan baris yang tidak dicentang'}">${F.parts.only ? 'Tampilkan semua' : 'Hanya tampilkan yang terpilih'}</button><button class="btn" data-act="clrsel">Batal pilih (${sel.size})</button>` : '';
       $('#tbl').innerHTML = rows.length ? `<table class="pt"><colgroup><col style="width:44px"><col style="width:13%"><col style="width:21%"><col style="width:8%"><col style="width:11%"><col style="width:8%"><col style="width:5%"><col style="width:12%"><col style="width:8%"><col style="width:10%"></colgroup><thead><tr>${canWrite ? `<th style="width:44px"><input type="checkbox" id="selall" ${rows.length && rows.every(x => sel.has(x.id)) ? 'checked' : ''} title="Pilih semua yang tampil" style="width:18px;height:18px"></th>` : '<th></th>'}<th>No. Part</th><th>Nama</th><th>Model</th><th>Lokasi</th><th class="n">Stok</th><th class="n">Min</th><th class="n">Harga</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(p => { const s = partStatus(p); return `<tr ${sel.has(p.id) ? 'style="background:#fff8e1"' : ''}>${canWrite ? `<td><input type="checkbox" data-sel="${p.id}" ${sel.has(p.id) ? 'checked' : ''} style="width:18px;height:18px"></td>` : '<td></td>'}<td class="mono nw"><b>${esc(p.partNo)}</b></td><td class="nm">${esc(p.name)}<div class="mut" style="font-size:12px">${esc(suppMap.get(p.supplierId)?.name || '')}</div></td><td title="${esc(p.model)}">${esc(p.model)}</td><td class="nw">${esc(p.location)}</td><td class="n nw"><b>${fmtN(stock(p.id))}</b> <span class="mut">${esc(p.unit)}</span></td><td class="n">${fmtN(minOf(p))}</td><td class="n nw">${fmtRp(p.price)}</td><td class="nw"><span class="chip ${s.c}">${s.k}</span></td><td class="act nw"><button class="btn sm ghost" data-act="kartu" data-id="${p.id}">Kartu stok</button></td></tr>`; }).join('')}</tbody></table>` : empty(S.parts.length ? 'Tidak ada spare part yang cocok dengan filter.' : (loaded.parts ? 'Belum ada spare part. Klik “+ Spare Part” atau “Impor CSV”.' : 'Memuat…'));
     }
   };
