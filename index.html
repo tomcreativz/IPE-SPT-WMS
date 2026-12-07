@@ -1290,12 +1290,12 @@ function refreshDraftBtn() { const b = document.getElementById('draftbtn'); if (
 function draftPut(d) { const a = draftLoad(), i = a.findIndex(x => x.id === d.id); if (i >= 0) a[i] = d; else a.push(d); const ok = draftSaveAll(a); refreshDraftBtn(); return ok; }
 function draftDel(id) { draftSaveAll(draftLoad().filter(x => x.id !== id)); refreshDraftBtn(); }
 function openDrafts() {
-  if (!canWrite) return denied();
-  const JENIS = { in: ['ok', 'Masuk'], out: ['warn', 'Keluar'], batch: ['info', 'Keluar Gabungan'] };
+  if (!canWrite && !canPO) return denied();
+  const JENIS = { in: ['ok', 'Masuk'], out: ['warn', 'Keluar'], batch: ['info', 'Keluar Gabungan'], po: ['gray', 'PO Customer'] };
   const nLines = d => d.dir === 'batch' ? (d.blocks || []).reduce((t, b) => t + (b.lines || []).length, 0) : (d.lines || []).filter(l => l.raw || l.q).length;
   const body = () => { const ds = draftList(); return `<h3>Draft Transaksi</h3>
     <p class="mut" style="margin:0 0 10px;font-size:13px">Draft tersimpan di browser perangkat ini (bukan di database) dan <b>belum mengubah stok</b> sampai Anda menekan tombol simpan di formnya. Draft hanya terlihat oleh akun Anda di perangkat ini.</p>
-    ${ds.length ? `<div class="tw" style="border:0;max-height:55vh"><table><thead><tr><th>Disimpan</th><th>Jenis</th><th>Tanggal</th><th>No. Dokumen</th><th>Dari / Customer</th><th>PO</th><th class="n">Baris</th><th></th></tr></thead><tbody>${ds.map(d => { const j = JENIS[d.dir] || ['gray', d.dir], bt = d.dir === 'batch', docs = (d.blocks || []).map(x => x.doc).filter(x => x && x !== SOLD_PRE()); return `<tr><td class="nw">${esc(new Date(d.at).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td><td><span class="chip ${j[0]}">${esc(j[1])}</span></td><td class="nw">${esc(fmtD(d.date))}</td><td>${esc(bt ? (docs[0] ? docs[0] + (docs.length > 1 ? ' (+' + (docs.length - 1) + ')' : '') : '—') : (d.docNo || '—'))}</td><td>${esc(bt ? '—' : (d.party || '—'))}</td><td>${esc(bt ? (d.blocks || []).length + ' PO' : (d.poRef || '—'))}</td><td class="n">${fmtN(nLines(d))}</td><td class="nw"><button class="btn sm primary" data-x="open" data-id="${esc(d.id)}">Lanjutkan</button> <button class="btn sm" data-x="del" data-id="${esc(d.id)}">Hapus</button></td></tr>`; }).join('')}</tbody></table></div>` : empty('Belum ada draft. Tekan “Simpan Draft” di form Barang Masuk, Barang Keluar, atau Barang Keluar Gabungan untuk menunda input.')}
+    ${ds.length ? `<div class="tw" style="border:0;max-height:55vh"><table><thead><tr><th>Disimpan</th><th>Jenis</th><th>Tanggal</th><th>No. Dokumen</th><th>Dari / Customer</th><th>PO</th><th class="n">Baris</th><th></th></tr></thead><tbody>${ds.map(d => { const j = JENIS[d.dir] || ['gray', d.dir], bt = d.dir === 'batch', docs = (d.blocks || []).map(x => x.doc).filter(x => x && x !== SOLD_PRE()); return `<tr><td class="nw">${esc(new Date(d.at).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td><td><span class="chip ${j[0]}">${esc(j[1])}</span></td><td class="nw">${esc(fmtD(d.date))}</td><td>${esc(bt ? (docs[0] ? docs[0] + (docs.length > 1 ? ' (+' + (docs.length - 1) + ')' : '') : '—') : (d.docNo || d.poNo || '—'))}</td><td>${esc(bt ? '—' : (d.party || d.custText || '—'))}</td><td>${esc(bt ? (d.blocks || []).length + ' PO' : (d.poRef || '—'))}</td><td class="n">${fmtN(nLines(d))}</td><td class="nw"><button class="btn sm primary" data-x="open" data-id="${esc(d.id)}">Lanjutkan</button> <button class="btn sm" data-x="del" data-id="${esc(d.id)}">Hapus</button></td></tr>`; }).join('')}</tbody></table></div>` : empty('Belum ada draft. Tekan “Simpan Draft” di form Barang Masuk, Barang Keluar, Barang Keluar Gabungan, atau Tambah PO untuk menunda input.')}
     <div class="actions"><button class="btn" data-x="c">Tutup</button></div>`; };
   const m = modal(body(), { wide: true });
   m.el.addEventListener('click', async e => {
@@ -1304,6 +1304,7 @@ function openDrafts() {
     if (x === 'del') { if (await confirmBox('Hapus draft ini? Isian di dalamnya tidak bisa dikembalikan.', 'Hapus')) { draftDel(id); m.el.innerHTML = body(); } }
     if (x === 'open') {
       const d = draftLoad().find(y => y.id === id); if (!d) return;
+      if (d.dir === 'po') { m.close(); poForm(null, { draftId: d.id, poNo: d.poNo, customerId: d.customerId, custText: d.custText, newName: d.newName, newGroup: d.newGroup, plant: d.plant, date: d.date, note: d.note, items: (d.lines || []).map(l => ({ raw: l.raw, qty: l.q, req: l.req })) }); return; }
       if (d.dir === 'batch') {
         const blocks = (d.blocks || []).map(bk => { const po = S.pos.find(p => p.id === bk.poId); if (!po) return null; const lines = (bk.lines || []).filter(l => partMap.has(l.partId)).map(l => ({ partId: l.partId, qty: l.q })); return lines.length ? { po, c: custMap.get(po.customerId), par: !!bk.par, doc: bk.doc, lines } : null; }).filter(Boolean);
         if (!blocks.length) { toast('PO atau part pada draft ini sudah tidak tersedia. Hapus draft ini lalu buat ulang.', 'err'); return; }
@@ -2617,7 +2618,7 @@ function viewPO() {
       <select id="posort" title="Urutkan daftar PO"><option value="" ${F.po.sort === '' ? 'selected' : ''}>Urutan: Terbaru</option><option value="old" ${F.po.sort === 'old' ? 'selected' : ''}>Urutan: Terlama</option><option value="hi" ${F.po.sort === 'hi' ? 'selected' : ''}>Urutan: Nilai tertinggi</option><option value="lo" ${F.po.sort === 'lo' ? 'selected' : ''}>Urutan: Nilai terendah</option></select>
       <label class="mut">Tgl PO dari <input type="date" id="pfrom" value="${esc(F.po.from)}"></label><label class="mut">sampai <input type="date" id="pto" value="${esc(F.po.to)}"></label>
       <button class="btn" data-act="pmonth" title="Tampilkan PO bulan ini">Bulan ini</button><button class="btn" data-act="pres" title="Kosongkan pencarian dan semua filter">Reset</button>
-      <span id="bk"></span><span class="grow"></span><button class="btn" data-act="csv">Export CSV</button><button class="btn" data-act="pickall">Picking Gabungan</button>${canWrite ? '<button class="btn" data-act="drafts" id="draftbtn" title="Draft transaksi yang tertunda">' + draftLabel() + '</button>' : ''}${canWrite ? '<button class="btn" data-act="sendall" title="Buat satu Barang Keluar dari beberapa PO">📦 Barang Keluar Gabungan</button>' : ''}${canWrite ? '<button class="btn" data-act="reqbr" title="Tanyakan part yang kurang ke cabang">📤 Minta ke Cabang</button>' : ''}${canWrite ? '<button class="btn" data-act="xpo">Impor PO dari SOH</button>' : ''}${canPO ? '<button class="btn primary" data-act="add">+ PO Customer</button>' : ''}</div>
+      <span id="bk"></span><span class="grow"></span><button class="btn" data-act="csv">Export CSV</button><button class="btn" data-act="pickall">Picking Gabungan</button>${canWrite || canPO ? '<button class="btn" data-act="drafts" id="draftbtn" title="Draft yang tertunda (PO, transaksi)">' + draftLabel() + '</button>' : ''}${canWrite ? '<button class="btn" data-act="sendall" title="Buat satu Barang Keluar dari beberapa PO">📦 Barang Keluar Gabungan</button>' : ''}${canWrite ? '<button class="btn" data-act="reqbr" title="Tanyakan part yang kurang ke cabang">📤 Minta ke Cabang</button>' : ''}${canWrite ? '<button class="btn" data-act="xpo">Impor PO dari SOH</button>' : ''}${canPO ? '<button class="btn primary" data-act="add">+ PO Customer</button>' : ''}</div>
     <div class="tw"><div id="tbl"></div></div>`,
     input(e) {
       const sel = (F.po.sel = F.po.sel || new Set());
@@ -2689,9 +2690,9 @@ function poForm(id, preset = {}) {
   if (!S.customers.length && !canCust) { toast('Tambahkan customer terlebih dahulu di menu Database Customer.', 'err'); return; }
   if (!S.parts.length) { toast('Tambahkan spare part terlebih dahulu.', 'err'); return; }
   const po = id ? poMap.get(id) : { ...preset };
-  const m = modal(`<h3>${id ? 'Edit' : 'Tambah'} PO Customer</h3><form id="pf"><div class="grid">
+  const m = modal(`<h3>${id ? 'Edit' : 'Tambah'} PO Customer${po.draftId ? ' <span class="chip gray">Draft</span>' : ''}</h3><form id="pf"><div class="grid">
     ${fld('No. PO / QT *', 'poNo', { val: po.poNo || '', attrs: 'required', ph: 'mis. QT 26250061' })}
-    <div class="f s1"><span>Customer *</span><div class="cac"><input id="custq" autocomplete="off" required placeholder="Ketik nama customer…" value="${esc(custMap.get(po.customerId)?.name || '')}"><input type="hidden" name="customerId" value="${esc(custMap.has(po.customerId) ? po.customerId : '')}"><div class="cac-l" hidden></div></div></div>
+    <div class="f s1"><span>Customer *</span><div class="cac"><input id="custq" autocomplete="off" required placeholder="Ketik nama customer…" value="${esc(custMap.get(po.customerId)?.name || po.custText || '')}"><input type="hidden" name="customerId" value="${esc(custMap.has(po.customerId) ? po.customerId : '')}"><div class="cac-l" hidden></div></div></div>
     ${fld('Grup / Kategori', 'plant', { val: po.plant || '', list: 'plantlist', ph: 'pilih: nama grup, BUNDLING, atau SERVICE' })}
     ${fld('Tanggal PO', 'date', { type: 'date', val: po.date || today(), attrs: 'required' })}
     ${fld('Catatan', 'note', { type: 'textarea', span: 2, val: po.note || '' })}
@@ -2703,8 +2704,8 @@ function poForm(id, preset = {}) {
   </div>
   <div class="lines po"><div class="lh"><span>Part number</span><span>Qty</span><span>Keterangan</span><span>REQ / catatan baris</span><span></span></div><div id="ls"></div>
   <div style="padding:8px 10px;border-top:1px solid #f0f1f3"><button type="button" class="btn sm" data-x="addl">+ Tambah baris</button> <button type="button" class="btn sm" data-x="paste">📋 Tempel tabel dari SAP</button> <span class="mut" style="font-size:12px">Keterangan terisi otomatis: LENGKAP bila stock free masih mencukupi, KURANG bila tidak.</span></div></div></form>
-  <div class="err" id="perr"></div><div class="actions"><button class="btn" data-x="c">Batal</button><button class="btn primary" data-x="s">Simpan PO</button></div>`, { wide: true });
-  const el = m.el, ls = $('#ls', el), CF = $('[name=customerId]', el), ncb = $('#ncbox', el);
+  <div class="err" id="perr"></div><div class="actions">${id ? '' : '<button class="btn" data-x="draft" title="Simpan isian ini untuk dilanjutkan nanti (belum membuat PO)">💾 Simpan Draft</button><button class="btn" data-x="drafts" id="pdraftbtn" style="margin-right:auto" title="Lihat draft yang tersimpan">' + draftLabel() + '</button>'}<button class="btn" data-x="c">Batal</button><button class="btn primary" data-x="s">Simpan PO</button></div>`, { wide: true });
+  const el = m.el, ls = $('#ls', el), CF = $('[name=customerId]', el), ncb = $('#ncbox', el); let draftId = po.draftId || null;
   /* Customer: ketik dulu, lalu pilih dari saran yang cocok (nama atau grup). Pilihan "Tambah customer baru" muncul bila nama belum ada. */
   const CQ = $('#custq', el), CL = $('.cac-l', CQ.parentNode); let cOpts = [], cAct = -1;
   const cNorm = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
@@ -2778,11 +2779,28 @@ function poForm(id, preset = {}) {
   }
   ls.addEventListener('input', e => { if (e.target.classList.contains('lp')) info(e.target.closest('.lr')); else if (e.target.classList.contains('lq')) calcKet(); });
   (po.items && po.items.length ? po.items : [{}]).forEach(addLine);
+  if (po.newName || po.newGroup) { $('[name=newName]', el).value = po.newName || ''; $('[name=newGroup]', el).value = po.newGroup || ''; if (!CF.value && po.newName) { CF.value = '__new'; ncb.hidden = false; } }
+  /* Draft PO: disimpan di browser (sama seperti draft transaksi), tidak membuat PO sampai "Simpan PO". */
+  const collectDraft = () => {
+    const f = $('#pf', el), v = Object.fromEntries(new FormData(f)), t = k => (v[k] || '').trim();
+    const lines = [...ls.children].map(r => ({ raw: $('.lp', r).value.trim(), q: $('.lq', r).value, req: $('.lrq', r).value.trim() })).filter(l => l.raw || l.q || l.req);
+    const custText = CQ.value.trim(), isNew = CF.value === '__new';
+    const empty = !lines.length && !t('poNo') && !custText && !t('note') && !t('plant') && !t('newName');
+    return { empty, d: { id: draftId, dir: 'po', at: nowISO(), poNo: t('poNo'), customerId: isNew ? '' : (CF.value || ''), custText, newName: isNew ? t('newName') : '', newGroup: isNew ? t('newGroup') : '', plant: t('plant'), date: v.date || today(), note: t('note'), lines } };
+  };
+  const storeDraft = () => { const { empty, d } = collectDraft(); if (empty) return 'empty'; if (!draftId) draftId = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); d.id = draftId; return draftPut(d) ? 'ok' : 'fail'; };
   el.addEventListener('click', async e => {
     const b = e.target.closest('[data-x]'); if (!b) return;
     const x = b.dataset.x;
     if (x === 'c') m.close();
     if (x === 'addl') addLine();
+    if (x === 'draft' || x === 'drafts') {
+      const err = $('#perr', el); err.textContent = ''; const r = storeDraft();
+      if (r === 'fail') { err.textContent = 'Draft gagal disimpan (penyimpanan browser penuh atau diblokir).'; return; }
+      if (r === 'empty' && x === 'draft') { err.textContent = 'Belum ada isian untuk disimpan sebagai draft.'; return; }
+      m.close(); if (x === 'drafts') { if (r === 'ok') toast('Isian form disimpan sebagai draft.'); openDrafts(); } else toast('Draft tersimpan. Buka lewat tombol “Draft” untuk melanjutkan.');
+      return;
+    }
     if (x === 'usesup') { const row = b.closest('.lr'), y = partMap.get(b.dataset.id) || S.parts.find(z => z.id === b.dataset.id); if (y) { $('.lp', row).value = partLabel(y); info(row); $('.lq', row).focus(); } }
     if (x === 'newpart') { const row = b.closest('.lr'); quickAddPart($('.lp', row).value.trim(), p => { $('.lp', row).value = partLabel(p); info(row); $('.lq', row).focus(); }); }
     if (x === 'rm') { b.closest('.lr').remove(); if (!ls.children.length) addLine(); calcKet(); }
@@ -2813,7 +2831,7 @@ function poForm(id, preset = {}) {
       b.disabled = true;
       const data = { poNo: v.poNo.trim(), customerId: v.customerId, plant: (v.plant || '').trim(), date: v.date, note: (v.note || '').trim(), items, updatedAt: nowISO() };
       const ok = await guarded(async () => { if (newCust) { const c = await db.collection('customers').add({ ...newCust, plants: '', pic: '', phone: '', email: '', city: '', address: '', note: '', createdAt: nowISO(), createdBy: uid }); data.customerId = c.id; } if (id) await db.doc('pos/' + id).update(data); else await db.collection('pos').add({ ...data, status: 'aktif', createdAt: nowISO(), createdBy: uid }); });
-      if (ok) { m.close(); toast('PO tersimpan'); } else b.disabled = false;
+      if (ok) { if (draftId) draftDel(draftId); m.close(); toast('PO tersimpan'); } else b.disabled = false;
     }
   });
 }
