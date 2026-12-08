@@ -104,6 +104,16 @@ h2{font-size:14px;margin:0 0 12px;font-weight:700}
 .bgrp .btn{border:0;border-radius:0;background:transparent;border-right:1px solid #e5e7eb;padding:8px 10px;font-size:12.5px}
 .bgrp .btn:last-child{border-right:0}
 .bgrp .btn:hover{background:#f3f4f6}
+.thf{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:4px;padding:0;vertical-align:middle;border:0;border-radius:5px;background:transparent;color:#9ca3af;cursor:pointer}
+.thf:hover{background:#e5e7eb;color:var(--ink)}.thf.on{background:var(--y);color:var(--ink)}
+.cfp{position:fixed;z-index:60;width:250px;max-width:calc(100vw - 16px);background:#fff;border:1px solid #d1d5db;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:10px;font-size:13px;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink)}
+.cfp h4{margin:0 0 8px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.4px}
+.cfp input[type=search],.cfp input[type=text],.cfp input[type=number],.cfp input[type=date]{width:100%;padding:7px 9px;border:1px solid #d1d5db;border-radius:7px;font-size:13px;box-sizing:border-box}
+.cfp .cfl{max-height:210px;overflow:auto;margin:8px 0;border:1px solid #eef0f3;border-radius:7px}
+.cfp .cfl label{display:flex;align-items:center;gap:8px;padding:6px 9px;cursor:pointer;line-height:1.25}.cfp .cfl label:hover{background:#f6f7f9}
+.cfp .cfl input{width:auto;flex:none}.cfp .cfl span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cfp .cfl small{color:var(--mut);flex:none}
+.cfp .cfr{display:flex;gap:8px;align-items:center;margin-top:8px}.cfp .cfr b{font-size:12px;color:var(--mut);font-weight:600;min-width:26px}
+.cfp .cfa{display:flex;justify-content:space-between;gap:8px;font-size:12px}.cfp .cfa a,.cfp .cff a{color:#1d4ed8;cursor:pointer;text-decoration:none}.cfp .cff{margin-top:6px;text-align:right;font-size:12px}
 .bar .vsep{width:1px;align-self:stretch;background:#e5e7eb;margin:2px 2px}
 @media(max-width:600px){.bar.tx1 input[type=search]{max-width:none;flex-basis:100%}.rng{flex:1 1 100%;justify-content:space-between}.bgrp{flex-wrap:wrap}.bgrp .btn{flex:1 1 auto}}
 .bar input,.bar select{padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;background:#fff;min-width:0}
@@ -322,7 +332,7 @@ let canWrite = false, canPO = false, canCust = false, isFull = false, loadFailed
 let lineMap = new Map(), stockMap = new Map(), partMap = new Map(), custMap = new Map(), suppMap = new Map(), poMap = new Map(), commit = new Map(), delivIdx = new Map(), reqIdx = new Map();
 const names = {};
 const F = { dash: { year: new Date().getFullYear() }, so: { q: '', per: '', st: '', sel: new Set() }, cek: { text: '' }, rep: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', mv: [], urg: [], active: true }, all: { q: '', from: '', to: '', kind: '', dir: '' }, soh: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', active: true, moved: false }, parts: { q: '', cat: '', st: '', hide: false, inc: '', only: false }, in: { q: '', from: '', to: '', kind: '' }, out: { q: '', from: '', to: '', kind: '' },
-  kartu: { part: '', from: '', to: '' }, cust: { q: '', grp: '' }, supp: { q: '' }, po: { q: '', st: '', sort: '', from: '', to: '' } };
+  kartu: { part: '', from: '', to: '' }, cust: { q: '', grp: '' }, supp: { q: '' }, po: { q: '', st: '', sort: '', from: '', to: '', col: {} } };
 
 const IN_TYPES = ['IN', 'RETURN CUSTOMER', 'SALDO AWAL', 'KOREKSI (+)'];
 const OUT_TYPES = ['SOLD CUSTOMER', 'WH03 SERVICE', 'BUNDLING', 'IPE BJM', 'IPE SMD', 'IPE BPP', 'IPE PTK', 'IPE SBY', 'IPE JKT', 'IPE PKY', 'PART DAMAGE', 'PART RETURN', 'FUCHS', 'KOREKSI (-)'];
@@ -904,15 +914,18 @@ function viewParts() {
   let rows = [];
   return {
     shell: `${ro()}${loadNoteHTML}
-    <div class="bar">
-      <input type="search" id="q" placeholder="Cari no. part, nama, model, lokasi…" value="${esc(F.parts.q)}">
+    <div class="bar tx1">
+      <input type="search" id="q" placeholder="Cari part, nama, model, lokasi…" title="Cari no. part, nama, model, lokasi" value="${esc(F.parts.q)}">
       <select id="cat"></select>
       <select id="st"><option value="">Semua status</option><option value="Aman">Aman</option><option value="Menipis">Menipis</option><option value="Habis">Habis</option></select>
       <select id="inc" title="Cari data yang belum lengkap"><option value="">Semua kelengkapan</option><option value="model">Model kosong</option><option value="loc">Lokasi kosong/UNLOCATED</option><option value="price">Harga kosong</option><option value="any">Ada data kosong (model/lokasi/harga)</option></select>
       <label class="chk-inline" title="Sembunyikan spare part yang stoknya 0"><input type="checkbox" id="hz" ${F.parts.hide ? 'checked' : ''}> Sembunyikan stok kosong</label>
-      <span id="bk"></span><span class="grow"></span>
-      <button class="btn" data-act="cekbin" title="Tarik data per lokasi bin untuk daily stock check">Cek Stok per Bin</button><button class="btn" data-act="csv">Export CSV</button>
-      ${canWrite ? '<button class="btn" data-act="import">Impor CSV</button><button class="btn" data-act="xl">Impor Excel SOH</button><button class="btn" data-act="xk">Impor Kartu Stok</button><button class="btn" data-act="xu">Perbarui Harga/Model dari SOH</button><button class="btn primary" data-act="add">+ Spare Part</button>' : ''}
+    </div>
+    <div class="bar tx2">
+      <span id="bk"></span><span class="acts">
+      <span class="bgrp" role="group" aria-label="Aksi data spare part"><button class="btn" data-act="cekbin" title="Tarik data per lokasi bin untuk daily stock check">Cek Stok per Bin</button><button class="btn" data-act="csv">Export CSV</button>${canWrite ? '<button class="btn" data-act="import">Impor CSV</button><button class="btn" data-act="xl">Impor Excel SOH</button><button class="btn" data-act="xk">Impor Kartu Stok</button><button class="btn" data-act="xu">Perbarui Harga/Model dari SOH</button>' : ''}</span>
+      ${canWrite ? '<span class="vsep"></span><button class="btn primary" data-act="add">+ Spare Part</button>' : ''}
+      </span>
     </div>
     <div class="tw"><div id="tbl"></div></div>`,
     bind() { $('#st').value = F.parts.st; $('#inc').value = F.parts.inc; },
@@ -2624,9 +2637,54 @@ async function delParty(kind, id) {
   if (await confirmBox(`Hapus ${x.name}?`)) { if (await guarded(() => db.doc(`${coll}/${id}`).delete())) toast('Dihapus'); }
 }
 
+/* ============ FILTER KOLOM DI HEADER TABEL (gaya Excel) ============ */
+const CF_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
+const thf = (key, label, on, cls = '') => `<th${cls ? ` class="${cls}"` : ''}>${label}<button type="button" class="thf${on ? ' on' : ''}" data-act="cf" data-id="${key}" title="Filter kolom ${label}" aria-label="Filter kolom ${label}">${CF_ICON}</button></th>`;
+function closeCF() { document.getElementById('cfp')?.remove(); document.removeEventListener('mousedown', cfOut, true); document.removeEventListener('keydown', cfKey, true); window.removeEventListener('resize', closeCF); }
+function cfOut(e) { const p = document.getElementById('cfp'); if (p && !p.contains(e.target) && !e.target.closest('.thf')) closeCF(); }
+function cfKey(e) { if (e.key === 'Escape') closeCF(); }
+/* cfg: {key, title, type:'list'|'text'|'range', ...}. Perubahan langsung diterapkan lewat cfg.apply(...). */
+function openCF(btn, cfg) {
+  const same = document.getElementById('cfp')?.dataset.k === cfg.key; closeCF(); if (same) return;
+  const pn = document.createElement('div'); pn.id = 'cfp'; pn.className = 'cfp'; pn.dataset.k = cfg.key;
+  let h = `<h4>${esc(cfg.title)}</h4>`;
+  if (cfg.type === 'list') h += `<input type="search" id="cfq" placeholder="Cari…" autocomplete="off"><div class="cfa" style="margin-top:8px"><a data-cf="all">Pilih semua</a><a data-cf="none">Kosongkan</a></div><div class="cfl" id="cfl"></div>`;
+  if (cfg.type === 'text') h += `<input type="text" id="cft" value="${esc(cfg.value || '')}" placeholder="${esc(cfg.ph || 'Mengandung…')}" autocomplete="off">`;
+  if (cfg.type === 'range') h += `<div class="cfr"><b>${esc(cfg.la || 'Dari')}</b><input type="${cfg.input || 'number'}" id="cfa" value="${esc(cfg.a ?? '')}"></div><div class="cfr"><b>${esc(cfg.lb || 'Sampai')}</b><input type="${cfg.input || 'number'}" id="cfb" value="${esc(cfg.b ?? '')}"></div>`;
+  h += `<div class="cff"><a data-cf="clear">Hapus filter kolom ini</a></div>`;
+  pn.innerHTML = h; document.body.appendChild(pn);
+  const r = btn.getBoundingClientRect(); pn.style.top = Math.min(r.bottom + 4, window.innerHeight - 120) + 'px'; pn.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pn.offsetWidth - 8)) + 'px';
+  if (cfg.type === 'list') {
+    const cur = new Set(cfg.sel || cfg.values.map(v => v[0])), L = pn.querySelector('#cfl'), Q = pn.querySelector('#cfq');
+    const vis = () => { const q = Q.value.trim().toLowerCase(); return cfg.values.filter(v => !q || String(v[0]).toLowerCase().includes(q)); };
+    const draw = () => { L.innerHTML = vis().map(v => `<label><input type="checkbox" data-v="${esc(v[0])}" ${cur.has(v[0]) ? 'checked' : ''}><span title="${esc(v[0])}">${esc(v[0])}</span><small>${fmtN(v[1])}</small></label>`).join('') || '<div class="mut" style="padding:10px">Tidak ada.</div>'; };
+    const commit = () => cfg.apply(cur.size === cfg.values.length ? null : new Set(cur));
+    L.addEventListener('change', e => { const v = e.target.dataset.v; if (v === undefined) return; e.target.checked ? cur.add(v) : cur.delete(v); commit(); });
+    Q.addEventListener('input', draw);
+    pn.addEventListener('click', e => { const a = e.target.dataset.cf; if (a === 'all') { vis().forEach(v => cur.add(v[0])); draw(); commit(); } if (a === 'none') { vis().forEach(v => cur.delete(v[0])); draw(); commit(); } });
+    draw(); Q.focus();
+  }
+  if (cfg.type === 'text') { const t = pn.querySelector('#cft'); t.addEventListener('input', () => cfg.apply(t.value.trim())); t.focus(); }
+  if (cfg.type === 'range') { const A = pn.querySelector('#cfa'), B = pn.querySelector('#cfb'), go = () => cfg.apply(A.value, B.value); A.addEventListener('input', go); B.addEventListener('input', go); A.focus(); }
+  pn.addEventListener('click', e => { if (e.target.dataset.cf === 'clear') { cfg.clear(); closeCF(); } });
+  document.addEventListener('mousedown', cfOut, true); document.addEventListener('keydown', cfKey, true); window.addEventListener('resize', closeCF);
+}
+
 /* ============ PURCHASE ORDER (customer) ============ */
 function viewPO() {
   let rows = [];
+  /* nilai per kolom untuk filter header (gaya Excel) */
+  const colVals = { cust: p => custMap.get(p.customerId)?.name || '—', grp: p => p.plant || '(kosong)', kes: (p, i) => !i.open ? '—' : i.short ? 'Stok kurang' : p.picked ? 'Sudah dipacking' : 'Lengkap', st: (p, i) => i.st.k };
+  const colOk = (p, i) => {
+    const C = F.po.col; if (!Object.keys(C).length) return true;
+    if (C.no && !String(p.poNo || '').toLowerCase().includes(C.no.toLowerCase())) return false;
+    for (const k of ['cust', 'grp', 'kes', 'st']) if (C[k] && !C[k].has(colVals[k](p, i))) return false;
+    const rng = (v, r) => r[0] !== '' && v < +r[0] ? false : r[1] !== '' && v > +r[1] ? false : true;
+    if (C.age) { const a = i.open ? poAge(p) : null; if (a == null || !rng(a, C.age)) return false; }
+    if (C.items && !rng((p.items || []).length, C.items)) return false;
+    if (C.val && !rng(i.val || 0, C.val)) return false;
+    return true;
+  };
   return {
     shell: `${ro(true)}${loadNoteHTML}
     <div class="bar tx1"><input type="search" id="q" placeholder="Cari PO, customer, part…" title="Cari no. PO/QT, customer, plant, part number" value="${esc(F.po.q)}">
@@ -2646,11 +2704,22 @@ function viewPO() {
       if (e.target.dataset.sel) { if (e.target.checked) sel.add(e.target.dataset.sel); else sel.delete(e.target.dataset.sel); this.fill(); return; }
       if (e.target.id === 'q') F.po.q = e.target.value; if (e.target.id === 'st') F.po.st = e.target.value; if (e.target.id === 'posort') F.po.sort = e.target.value; if (e.target.id === 'pfrom') F.po.from = e.target.value; if (e.target.id === 'pto') F.po.to = e.target.value; this.fill();
     },
-    act(a, id) {
+    act(a, id, b) {
       const sel = (F.po.sel = F.po.sel || new Set()), sids = [...sel].filter(i => poMap.has(i));
       if (a === 'clrsel') { sel.clear(); this.fill(); }
       if (a === 'pmonth') { const t = today(); F.po.from = t.slice(0, 8) + '01'; const d = new Date(+t.slice(0, 4), +t.slice(5, 7), 0); F.po.to = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; $('#pfrom').value = F.po.from; $('#pto').value = F.po.to; this.fill(); }
-      if (a === 'pres') { F.po.q = ''; F.po.st = ''; F.po.from = ''; F.po.to = ''; for (const k of ['q', 'st', 'pfrom', 'pto']) { const i = $('#' + k); if (i) i.value = ''; } this.fill(); }
+      if (a === 'cfclr') { F.po.col = {}; this.fill(); }
+      if (a === 'cf') {
+        const self = this, C = F.po.col, setC = (k, v, none) => { if (none) delete C[k]; else C[k] = v; self.fill(); };
+        const list = (k, title) => { const m = new Map(); for (const x of S.pos) { const v = colVals[k](x, poInfo(x)); m.set(v, (m.get(v) || 0) + 1); } return { key: k, title, type: 'list', values: [...m.entries()].sort((x, y) => String(x[0]).localeCompare(String(y[0]), 'id')), sel: C[k] || null, apply: st => setC(k, st, !st), clear: () => setC(k, null, true) }; };
+        const num = (k, title, la, lb) => ({ key: k, title, type: 'range', la, lb, a: C[k]?.[0], b: C[k]?.[1], apply: (x, y) => setC(k, [x, y], x === '' && y === ''), clear: () => setC(k, null, true) });
+        const cfg = { no: { key: 'no', title: 'No. PO/QT', type: 'text', value: C.no || '', ph: 'Mengandung…', apply: v => setC('no', v, !v), clear: () => setC('no', '', true) },
+          date: { key: 'date', title: 'Tanggal PO', type: 'range', input: 'date', a: F.po.from, b: F.po.to, apply: (x, y) => { F.po.from = x; F.po.to = y; const f = $('#pfrom'), t = $('#pto'); if (f) f.value = x; if (t) t.value = y; self.fill(); }, clear: () => { F.po.from = ''; F.po.to = ''; const f = $('#pfrom'), t = $('#pto'); if (f) f.value = ''; if (t) t.value = ''; self.fill(); } },
+          age: num('age', 'Umur PO (hari)', 'Min', 'Maks'), items: num('items', 'Jumlah item', 'Min', 'Maks'), val: num('val', 'Nilai (Rp)', 'Min', 'Maks'),
+          cust: list('cust', 'Customer'), grp: list('grp', 'Group'), kes: list('kes', 'Kesiapan stok'), st: list('st', 'Status') }[id];
+        if (cfg) openCF(b, cfg);
+      }
+      if (a === 'pres') { F.po.col = {}; F.po.q = ''; F.po.st = ''; F.po.from = ''; F.po.to = ''; for (const k of ['q', 'st', 'pfrom', 'pto']) { const i = $('#' + k); if (i) i.value = ''; } this.fill(); }
       if (a === 'seldone') { const ds = S.pos.filter(p => poInfo(p).st.k === 'Delivery Done'); F.po.st = 'Delivery Done'; sel.clear(); ds.forEach(p => sel.add(p.id)); const stEl = $('#st'); if (stEl) stEl.value = 'Delivery Done'; this.fill(); toast(`${ds.length} PO Delivery Done dipilih`); }
       if (a === 'delpo') delMany('pos', sids, 'PO', () => { sel.clear(); this.fill(); }, ' Riwayat Barang Keluar (transaksi) tidak ikut terhapus, jadi stok dan kartu stok tetap benar.');
       if (a === 'add') poForm();
@@ -2667,12 +2736,12 @@ function viewPO() {
       const q = F.po.q.toLowerCase().trim(), qn = q.replace(/[^a-z0-9]/g, '');
       /* cari juga berdasarkan part number di item PO (abaikan tanda / - spasi) */
       const hasPart = p => qn.length >= 2 && (p.items || []).some(it => { const pt = partMap.get(it.partId); return pt && String(pt.partNo || '').toLowerCase().replace(/[^a-z0-9]/g, '').includes(qn); });
-      rows = S.pos.filter(p => { const i = poInfo(p); return (!F.po.from || (p.date || '') >= F.po.from) && (!F.po.to || (p.date || '') <= F.po.to) && (!q || (p.poNo + ' ' + (p.plant || '') + ' ' + (custMap.get(p.customerId)?.name || '')).toLowerCase().includes(q) || hasPart(p)) && (!F.po.st || (F.po.st === 'Stok kurang' ? (i.short > 0 && i.open) : F.po.st === 'Lengkap (siap picking)' ? (i.open && (!!p.picked || (i.short === 0 && i.lines.some(l => l.sisa > 0)))) : F.po.st === 'Sudah dipacking' ? (i.open && !!p.picked) : F.po.st === 'Pengajuan batal' ? (!!p.cancelReq && p.status !== 'batal') : i.st.k === F.po.st)); })
+      rows = S.pos.filter(p => { const i = poInfo(p); return colOk(p, i) && (!F.po.from || (p.date || '') >= F.po.from) && (!F.po.to || (p.date || '') <= F.po.to) && (!q || (p.poNo + ' ' + (p.plant || '') + ' ' + (custMap.get(p.customerId)?.name || '')).toLowerCase().includes(q) || hasPart(p)) && (!F.po.st || (F.po.st === 'Stok kurang' ? (i.short > 0 && i.open) : F.po.st === 'Lengkap (siap picking)' ? (i.open && (!!p.picked || (i.short === 0 && i.lines.some(l => l.sisa > 0)))) : F.po.st === 'Sudah dipacking' ? (i.open && !!p.picked) : F.po.st === 'Pengajuan batal' ? (!!p.cancelReq && p.status !== 'batal') : i.st.k === F.po.st)); })
         .sort((a, b) => { const k = F.po.sort, d = (b.date + b.poNo).localeCompare(a.date + a.poNo); if (k === 'old') return -d; if (k === 'hi') return (poInfo(b).val || 0) - (poInfo(a).val || 0) || d; if (k === 'lo') return (poInfo(a).val || 0) - (poInfo(b).val || 0) || d; return d; });
       const sel = (F.po.sel = F.po.sel || new Set()); for (const i of [...sel]) if (!poMap.has(i)) sel.delete(i);
-      const nDone = isFull ? S.pos.filter(p => poInfo(p).st.k === 'Delivery Done').length : 0, bk = $('#bk');
-      if (bk) bk.innerHTML = isFull ? (sel.size ? `<button class="btn danger" data-act="delpo">Hapus (${sel.size})</button><button class="btn" data-act="clrsel">Batal pilih</button>` : '') + (nDone && !sel.size ? `<button class="btn" data-act="seldone" title="Pilih semua PO berstatus Delivery Done untuk dihapus sekaligus">☑ Pilih semua Delivery Done (${nDone})</button>` : '') : '';
-      $('#tbl').innerHTML = rows.length ? `<table><thead><tr>${isFull ? `<th style="width:44px"><input type="checkbox" id="selall" ${rows.every(x => sel.has(x.id)) ? 'checked' : ''} title="Pilih semua yang tampil" style="width:18px;height:18px"></th>` : ''}<th>No. PO/QT</th><th>Tgl PO</th><th class="n">Umur PO</th><th>Customer</th><th>Group</th><th class="n">Item</th><th>Progres kirim</th><th>Kesiapan stok</th><th class="n">Nilai</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(p => { const i = poInfo(p); const pct = i.ord ? Math.round(i.del / i.ord * 100) : 0; return `<tr ${sel.has(p.id) ? 'style="background:#fff8e1"' : ''}>${isFull ? `<td><input type="checkbox" data-sel="${p.id}" ${sel.has(p.id) ? 'checked' : ''} style="width:18px;height:18px"></td>` : ''}<td class="mono"><b>${esc(p.poNo)}</b></td><td>${fmtD(p.date)}</td><td class="n">${ageChip(p, i)}</td><td>${esc(custMap.get(p.customerId)?.name || '—')}</td><td>${esc(p.plant || '')}</td><td class="n">${(p.items || []).length}</td><td><div class="prog"><i style="width:${pct}%"></i></div><small class="mut">${fmtN(i.del)}/${fmtN(i.ord)} item</small></td><td>${!i.open ? '<span class="mut">—</span>' : i.short ? `<span class="chip bad">${i.short} item KURANG</span>${Object.keys(p.branchReq || {}).length ? ` <span class="chip info" title="Sudah ditanyakan/diminta ke cabang. Buka Detail untuk statusnya.">📤 ${Object.keys(p.branchReq).filter(k => i.lines.some(l => l.partId === k && l.kurang > 0)).length}/${i.short}</span>` : ''}` : p.picked ? '<span class="chip info" title="Dipacking oleh ' + esc(p.picked.by || '') + '">SUDAH DIPACKING</span>' : '<span class="chip ok">LENGKAP</span>'}</td><td class="n">${fmtRp(i.val)}</td><td><span class="chip ${i.st.c}">${i.st.k}</span>${p.cancelReq && p.status !== 'batal' ? ' <span class="chip warn" title="Diajukan oleh ' + esc(p.cancelReq.by || '') + '">MENUNGGU KONFIRMASI BATAL</span>' : ''}</td><td class="act"><button class="btn sm" data-act="view" data-id="${p.id}">Detail</button></td></tr>`; }).join('')}</tbody></table>` : empty(S.pos.length ? 'Tidak ada PO yang cocok.' : (loaded.pos ? 'Belum ada PO customer. Klik “+ PO Customer”.' : 'Memuat…'));
+      const nDone = isFull ? S.pos.filter(p => poInfo(p).st.k === 'Delivery Done').length : 0, bk = $('#bk'), C = F.po.col, nCol = Object.keys(C).length;
+      if (bk) bk.innerHTML = (nCol ? `<button class="btn" data-act="cfclr" title="Kosongkan semua filter di header tabel">✕ Hapus filter kolom (${nCol})</button>` : '') + (isFull ? (sel.size ? `<button class="btn danger" data-act="delpo">Hapus (${sel.size})</button><button class="btn" data-act="clrsel">Batal pilih</button>` : '') + (nDone && !sel.size ? `<button class="btn" data-act="seldone" title="Pilih semua PO berstatus Delivery Done untuk dihapus sekaligus">☑ Pilih semua Delivery Done (${nDone})</button>` : '') : '');
+      $('#tbl').innerHTML = rows.length ? `<table><thead><tr>${isFull ? `<th style="width:44px"><input type="checkbox" id="selall" ${rows.every(x => sel.has(x.id)) ? 'checked' : ''} title="Pilih semua yang tampil" style="width:18px;height:18px"></th>` : ''}${thf('no', 'No. PO/QT', C.no)}${thf('date', 'Tgl PO', F.po.from || F.po.to)}${thf('age', 'Umur PO', C.age, 'n')}${thf('cust', 'Customer', C.cust)}${thf('grp', 'Group', C.grp)}${thf('items', 'Item', C.items, 'n')}<th>Progres kirim</th>${thf('kes', 'Kesiapan stok', C.kes)}${thf('val', 'Nilai', C.val, 'n')}${thf('st', 'Status', C.st)}<th></th></tr></thead><tbody>${rows.map(p => { const i = poInfo(p); const pct = i.ord ? Math.round(i.del / i.ord * 100) : 0; return `<tr ${sel.has(p.id) ? 'style="background:#fff8e1"' : ''}>${isFull ? `<td><input type="checkbox" data-sel="${p.id}" ${sel.has(p.id) ? 'checked' : ''} style="width:18px;height:18px"></td>` : ''}<td class="mono"><b>${esc(p.poNo)}</b></td><td>${fmtD(p.date)}</td><td class="n">${ageChip(p, i)}</td><td>${esc(custMap.get(p.customerId)?.name || '—')}</td><td>${esc(p.plant || '')}</td><td class="n">${(p.items || []).length}</td><td><div class="prog"><i style="width:${pct}%"></i></div><small class="mut">${fmtN(i.del)}/${fmtN(i.ord)} item</small></td><td>${!i.open ? '<span class="mut">—</span>' : i.short ? `<span class="chip bad">${i.short} item KURANG</span>${Object.keys(p.branchReq || {}).length ? ` <span class="chip info" title="Sudah ditanyakan/diminta ke cabang. Buka Detail untuk statusnya.">📤 ${Object.keys(p.branchReq).filter(k => i.lines.some(l => l.partId === k && l.kurang > 0)).length}/${i.short}</span>` : ''}` : p.picked ? '<span class="chip info" title="Dipacking oleh ' + esc(p.picked.by || '') + '">SUDAH DIPACKING</span>' : '<span class="chip ok">LENGKAP</span>'}</td><td class="n">${fmtRp(i.val)}</td><td><span class="chip ${i.st.c}">${i.st.k}</span>${p.cancelReq && p.status !== 'batal' ? ' <span class="chip warn" title="Diajukan oleh ' + esc(p.cancelReq.by || '') + '">MENUNGGU KONFIRMASI BATAL</span>' : ''}</td><td class="act"><button class="btn sm" data-act="view" data-id="${p.id}">Detail</button></td></tr>`; }).join('')}</tbody></table>` : empty(S.pos.length ? 'Tidak ada PO yang cocok.' : (loaded.pos ? 'Belum ada PO customer. Klik “+ PO Customer”.' : 'Memuat…'));
     }
   };
 }
