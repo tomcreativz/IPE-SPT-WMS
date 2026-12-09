@@ -188,6 +188,11 @@ table.pt{table-layout:fixed;min-width:1000px}table.pt td{overflow:hidden;text-ov
 .pk-grp{position:sticky;top:0;z-index:2;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;background:#1f2229;color:#fff;border-radius:10px;padding:9px 12px;margin:14px 0 8px;font-size:13px}.pk-grp:first-child{margin-top:4px}.pk-grp b{font-size:15px;color:var(--y)}.pk-grp span{color:#c9ced8;flex:1;min-width:0}.pk-grp em{font-style:normal;font-weight:600;font-size:12px;color:#c9ced8}
 .pk-act{position:sticky;bottom:-20px;background:#fff;padding:10px 0 20px;display:flex;gap:8px;flex-wrap:wrap}
 .pk-act .btn{flex:1 1 130px;min-width:0;padding:12px 10px;white-space:normal;display:flex;align-items:center;justify-content:center;min-height:50px}
+.pk-act.pk2{flex-direction:column;flex-wrap:nowrap;gap:8px}
+.pk2 .pk-util{display:grid;grid-template-columns:repeat(4,1fr);border-radius:10px;box-shadow:0 0 0 1px #d1d5db inset;overflow:hidden;background:#fff}
+.pk2 .pk-util .btn{border:0;border-radius:0;border-right:1px solid #e5e7eb;background:transparent;min-height:44px;font-size:13.5px;padding:8px 6px;flex:none}.pk2 .pk-util .btn:last-child{border-right:0}.pk2 .pk-util .btn:hover{background:#f3f4f6}
+.pk2 .pk-main{display:flex;gap:8px}.pk2 .pk-main .btn{flex:1 1 0;min-height:50px}.pk2 .pk-main .pk-mark{flex:1.6 1 0;background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700}.pk2 .pk-main .pk-mark:hover{background:#15803d}
+@media(max-width:420px){.pk2 .pk-util{grid-template-columns:repeat(2,1fr)}.pk2 .pk-util .btn:nth-child(2){border-right:0}.pk2 .pk-util .btn:nth-child(-n+2){border-bottom:1px solid #e5e7eb}.pk2 .pk-main{flex-direction:column}}
 @media(max-width:600px){.pkm .pkr{padding:6px 9px;gap:9px;margin-bottom:4px;border-left-width:5px;border-radius:8px}.pkm .pkr .cb{width:24px;height:24px;border-width:2px;border-radius:6px;font-size:16px}.pkm .pkr .mid{min-width:0}.pkm .pkr .bin{font-size:16px;min-width:0;line-height:1.15}.pkm .pkr .bin small{font-size:9.5px}.pkm .pkr .pn{font-size:13px;line-height:1.2}.pkm .pkr .ds{font-size:11.5px;margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pkm .pkr .q{font-size:19px}.pkm .pkr .q small{font-size:10px}.pkm .pkr.put .pn{font-size:16px}.pkm .pkr.put .bin{font-size:14px;margin-top:1px}.pkm .pk-grp{padding:6px 10px;margin:8px 0 5px;font-size:12px}.pkm .pk-grp b{font-size:14px}.pkm .pk-top{padding:2px 0 6px;margin-bottom:6px}.pkm .pk-bar{height:7px;margin-top:4px}.pkm .pk-act{gap:6px;padding-top:6px}.pkm .pk-act .btn{min-height:40px;padding:8px 6px;font-size:13.5px}}
 @media(max-width:600px){.ov:has(.pkm){padding:0}.pkm .pk-act{bottom:-14px;padding-bottom:14px}.modal.pkm{border-radius:0;min-height:100%;max-width:none;padding:14px}}
 .ov{position:fixed;inset:0;background:rgba(15,17,22,.5);display:flex;align-items:flex-start;justify-content:center;padding:4vh 14px;overflow:auto;z-index:50}
@@ -332,7 +337,7 @@ let canWrite = false, canPO = false, canCust = false, isFull = false, loadFailed
 let lineMap = new Map(), stockMap = new Map(), partMap = new Map(), custMap = new Map(), suppMap = new Map(), poMap = new Map(), commit = new Map(), delivIdx = new Map(), reqIdx = new Map();
 const names = {};
 const F = { dash: { year: new Date().getFullYear() }, so: { q: '', per: '', st: '', sel: new Set() }, cek: { text: '' }, rep: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', mv: [], urg: [], active: true }, all: { q: '', from: '', to: '', kind: '', dir: '' }, soh: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', active: true, moved: false }, parts: { q: '', cat: '', st: '', hide: false, inc: '', only: false }, in: { q: '', from: '', to: '', kind: '' }, out: { q: '', from: '', to: '', kind: '' },
-  kartu: { part: '', from: '', to: '' }, cust: { q: '', grp: '' }, supp: { q: '' }, po: { q: '', st: '', sort: '', from: '', to: '', col: {} } };
+  kartu: { part: '', from: '', to: '', bin: '' }, cust: { q: '', grp: '' }, supp: { q: '' }, po: { q: '', st: '', sort: '', from: '', to: '', col: {} } };
 
 const IN_TYPES = ['IN', 'RETURN CUSTOMER', 'SALDO AWAL', 'KOREKSI (+)'];
 const OUT_TYPES = ['SOLD CUSTOMER', 'WH03 SERVICE', 'BUNDLING', 'IPE BJM', 'IPE SMD', 'IPE BPP', 'IPE PTK', 'IPE SBY', 'IPE JKT', 'IPE PKY', 'PART DAMAGE', 'PART RETURN', 'FUCHS', 'KOREKSI (-)'];
@@ -452,6 +457,17 @@ async function saveFile(filename, data) {
     a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 3000); toast('File diunduh: ' + filename);
   } catch (e) { toast('Gagal mengunduh file', 'err'); }
+}
+/* Cetak PDF: buka dialog print browser (iframe tersembunyi). Bila gagal, buka tab baru; bila diblokir, unduh file. */
+function printPDF(doc, filename) {
+  let url; try { url = URL.createObjectURL(doc.output('blob')); } catch (e) { toast('Gagal menyiapkan PDF', 'err'); return; }
+  let done = false;
+  const fallback = () => { if (done) return; done = true; if (!window.open(url, '_blank')) { saveFile(filename, doc.output('blob')); toast('Dialog print tidak bisa dibuka; PDF diunduh, silakan cetak dari file.', 'err'); } };
+  try {
+    const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; fr.src = url;
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); done = true; } catch (e2) { fallback(); } setTimeout(() => { fr.remove(); URL.revokeObjectURL(url); }, 60000); };
+    document.body.appendChild(fr);
+  } catch (e3) { fallback(); }
 }
 function exportCSV(name, rows) { saveFile(`${name}-${today()}.csv`, toCSV(rows)); }
 function pdfDoc(title, subtitle) {
@@ -2440,21 +2456,31 @@ function viewKartu() {
   };
   return {
     shell: `${loadNoteHTML}
-    <div class="bar">
-      <input id="kp" list="plist" placeholder="Ketik no. part / nama spare part…" style="min-width:300px" value="${esc(partMap.get(F.kartu.part) ? partLabel(partMap.get(F.kartu.part)) : '')}">
-      <label class="mut">Dari <input type="date" id="from" value="${F.kartu.from}"></label>
-      <label class="mut">Sampai <input type="date" id="to" value="${F.kartu.to}"></label>
-      <button class="btn" data-act="reset" title="Kosongkan no. part dan tanggal">Reset</button>
-      <span class="grow"></span>
-      <button class="btn" data-act="minus" title="Cari part yang saldonya pernah minus">⚠ Cek Stok Minus</button><button class="btn" data-act="csv">Export CSV</button><button class="btn primary" data-act="pdf">Unduh PDF</button>
-    </div><div id="kc"></div>`,
+    <div class="bar tx1">
+      <input id="kp" list="${F.kartu.bin ? 'kplist' : 'plist'}" placeholder="Ketik no. part / nama spare part…" style="flex:1 1 260px;max-width:380px" value="${esc(partMap.get(F.kartu.part) ? partLabel(partMap.get(F.kartu.part)) : '')}">
+      <select id="kbin" title="Pilih bin: pilihan part hanya yang stoknya di atas 0"></select>
+      <button class="btn" data-act="reset" title="Kosongkan bin dan no. part">Reset</button>
+      <datalist id="kplist"></datalist>
+    </div>
+    <div class="bar tx2"><span class="acts"><button class="btn" data-act="minus" title="Cari part yang saldonya pernah minus">⚠ Cek Stok Minus</button><button class="btn" data-act="csv">Export CSV</button><button class="btn primary" data-act="pdf">🖨 Print PDF</button></span></div><div id="kc"></div>`,
+    bind() { F.kartu.from = ''; F.kartu.to = ''; this.binUI(); },
+    binUI() {
+      const nb = x => (x.location || '').trim().toUpperCase(), m = new Map();
+      for (const x of S.parts) if (stock(x.id) > 0) { const k = nb(x) || '__none'; m.set(k, (m.get(k) || 0) + 1); }
+      const sel = $('#kbin'); if (!sel) return;
+      sel.innerHTML = '<option value="">Semua bin</option>' + [...m.entries()].sort((a, b) => byText(a[0] === '__none' ? '~' : a[0], b[0] === '__none' ? '~' : b[0])).map(([k, n]) => `<option value="${esc(k)}" ${k === F.kartu.bin ? 'selected' : ''}>${esc(k === '__none' ? '(tanpa bin)' : k)} — ${n} part</option>`).join('');
+      sel.value = m.has(F.kartu.bin) ? F.kartu.bin : ''; if (sel.value !== F.kartu.bin) F.kartu.bin = '';
+      const kp = $('#kp'); if (kp) kp.setAttribute('list', F.kartu.bin ? 'kplist' : 'plist');
+      const dl = $('#kplist'); if (dl) dl.innerHTML = this.binParts().map(x => `<option value="${esc(partLabel(x))}"></option>`).join('');
+    },
+    binParts() { const b = F.kartu.bin; if (!b) return []; return S.parts.filter(x => stock(x.id) > 0 && ((x.location || '').trim().toUpperCase() || '__none') === b).sort((a, c) => byText(a.partNo, c.partNo)); },
     input(e) {
       if (e.target.id === 'kp') { const p = partFromText(e.target.value); F.kartu.part = p ? p.id : ''; if (p || !e.target.value) this.fill(); }
-      if (e.target.id === 'from') { F.kartu.from = e.target.value; this.fill(); }
-      if (e.target.id === 'to') { F.kartu.to = e.target.value; this.fill(); }
+      if (e.target.id === 'kbin') { F.kartu.bin = e.target.value; const p = partMap.get(F.kartu.part); if (F.kartu.bin && p && !this.binParts().some(x => x.id === p.id)) { F.kartu.part = ''; $('#kp').value = ''; } this.binUI(); this.fill(); }
     },
-    act(a) {
-      if (a === 'reset') { F.kartu.part = ''; F.kartu.from = ''; F.kartu.to = ''; for (const id of ['kp', 'from', 'to']) { const i = $('#' + id); if (i) i.value = ''; } this.fill(); const kp = $('#kp'); if (kp) kp.focus(); return; }
+    act(a, id) {
+      if (a === 'kpick') { F.kartu.part = id; const kp = $('#kp'); if (kp) kp.value = partLabel(partMap.get(id)); this.fill(); return; }
+      if (a === 'reset') { F.kartu.part = ''; F.kartu.bin = ''; const kp = $('#kp'); if (kp) kp.value = ''; this.binUI(); this.fill(); if (kp) kp.focus(); return; }
       if (a === 'minus') { minusModal(pid => { F.kartu.part = pid; const kp = $('#kp'); if (kp) kp.value = partLabel(partMap.get(pid)); this.fill(); }); return; }
       if (!cur) { toast('Pilih spare part terlebih dahulu.', 'err'); return; }
       const rows = kartuRows(cur);
@@ -2463,7 +2489,9 @@ function viewKartu() {
     },
     fill() {
       cur = get(); const box = $('#kc');
-      if (!cur) { box.innerHTML = `<div class="card">${empty(S.parts.length ? 'Pilih spare part untuk menampilkan kartu stoknya.' : 'Belum ada spare part.')}</div>`; return; }
+      if (!cur) {
+        const bp = this.binParts();
+        box.innerHTML = F.kartu.bin ? `<div class="card"><h3 style="margin:0 0 8px">Bin ${esc(F.kartu.bin === '__none' ? '(tanpa bin)' : F.kartu.bin)} · ${bp.length} part berstok</h3><div class="tw"><table><thead><tr><th>No. Part</th><th>Nama</th><th class="n">Stok</th><th></th></tr></thead><tbody>${bp.map(x => `<tr><td class="mono"><b>${esc(x.partNo)}</b></td><td>${esc(x.name)}</td><td class="n">${fmtN(stock(x.id))}</td><td class="act"><button class="btn sm" data-act="kpick" data-id="${x.id}">Lihat kartu</button></td></tr>`).join('')}</tbody></table></div></div>` : `<div class="card">${empty(S.parts.length ? 'Pilih spare part (atau pilih bin dulu) untuk menampilkan kartu stoknya.' : 'Belum ada spare part.')}</div>`; return; }
       const { p } = cur, rows = kartuRows(cur), sm = kartuSummary(cur, rows), z = '<span class="z">—</span>';
       box.innerHTML = `<div class="kc">
         <div class="kc-head"><div class="kc-info"><h3>KARTU STOCK</h3><div class="sub">WH IPE Sampit</div>
@@ -2524,7 +2552,7 @@ function kartuPDF(p, rows) {
     }
     doc.setFont('helvetica', 'normal').setFontSize(4.5).setTextColor(150).text(`${pdfSafe(p.partNo)} · dicetak ${fmtD(today())} · hal ${pg + 1}/${pages}`, 105, 293, { align: 'center' });
   }
-  saveFile(`kartu-stok-${p.partNo.replace(/[\\/:*?"<>|]/g, '-')}.pdf`, doc.output('blob'));
+  printPDF(doc, `kartu-stok-${p.partNo.replace(/[\\/:*?"<>|]/g, '-')}.pdf`);
   return doc;
 }
 
@@ -3277,7 +3305,7 @@ function openPutaway(moves) {
   <div id="pv"></div>
   <details style="margin:6px 0 4px"><summary class="mut" style="cursor:pointer;font-size:13px">Atur bin Gudang 2</summary>
     <label class="f" style="margin-top:8px"><span>Awalan bin yang termasuk Gudang 2 (pisahkan koma)</span><input id="g2" value="${esc(getG2())}"></label></details>
-  <div class="pk-act"><button class="btn" data-x="sapp">Salin Part</button><button class="btn" data-x="sapq">Salin Qty</button><button class="btn" data-x="reset">Reset centang</button><button class="btn" data-x="dl">Unduh PDF</button><button class="btn primary" data-x="c">Tutup</button></div>`, { wide: true });
+  <div class="pk-act pk2"><div class="pk-util"><button class="btn" data-x="sapp">Salin Part</button><button class="btn" data-x="sapq">Salin Qty</button><button class="btn" data-x="reset">Reset centang</button><button class="btn" data-x="dl">🖨 Print PDF</button></div><div class="pk-main"><button class="btn primary" data-x="c">Tutup</button></div></div>`, { wide: true });
   m.el.classList.add('pkm');
   const el = m.el, rowsNow = () => putawayRows(moves, $('#g2', el).value), keyOf = r => r.id, noBin = r => !r.bin || /^unlocated$/i.test(r.bin);
   const norm_ = t => String(t || '').toLowerCase().replace(/[\s\/\-_.]+/g, '');
@@ -3308,7 +3336,7 @@ function openPutaway(moves) {
         didParseCell: d => { if (d.section === 'body' && rows[d.row.index]?.g2) d.cell.styles.fillColor = [207, 232, 255]; },
         didDrawCell: d => { if (d.section === 'body' && d.column.index === 6) { doc.setDrawColor(60).setLineWidth(0.3).rect(d.cell.x + 3, d.cell.y + d.cell.height / 2 - 2, 4, 4); } }
       });
-      saveFile(`Putaway-${today()}.pdf`, doc.output('blob'));
+      printPDF(doc, `Putaway-${today()}.pdf`);
     }
   });
 }
@@ -3497,7 +3525,7 @@ function openPicking(items) {
   <div id="pv"></div>
   <details style="margin:6px 0 4px"><summary class="mut" style="cursor:pointer;font-size:13px">Atur bin Gudang 2</summary>
     <label class="f" style="margin-top:8px"><span>Awalan bin yang termasuk Gudang 2 (pisahkan koma)</span><input id="g2" placeholder="mis. D, C, H, I, N, M, VALET GG2" value="${esc(getG2())}"></label></details>
-  <div class="pk-act">${canWrite ? (allPicked() ? `<button class="btn" data-x="unmark">Batal tandai${multi ? ' ' + items.length + ' PO' : ' PO'}</button>` : `<button class="btn" data-x="mark">✓ Tandai ${multi ? items.length + ' PO' : 'PO'} dipacking</button>`) : ''}<button class="btn" data-x="sapp">Salin Part</button><button class="btn" data-x="sapq">Salin Qty</button><button class="btn" data-x="reset">Reset centang</button><button class="btn" data-x="dl">Unduh PDF</button><button class="btn primary" data-x="c">Tutup</button></div>`, { wide: true });
+  <div class="pk-act pk2"><div class="pk-util"><button class="btn" data-x="sapp">Salin Part</button><button class="btn" data-x="sapq">Salin Qty</button><button class="btn" data-x="reset">Reset centang</button><button class="btn" data-x="dl">🖨 Print PDF</button></div><div class="pk-main">${canWrite ? (allPicked() ? `<button class="btn" data-x="unmark">Batal tandai${multi ? ' ' + items.length + ' PO' : ' PO'}</button>` : `<button class="btn pk-mark" data-x="mark">✓ Tandai ${multi ? items.length + ' PO' : 'PO'} dipacking</button>`) : ''}<button class="btn primary" data-x="c">Tutup</button></div></div>`, { wide: true });
   m.el.classList.add('pkm');
   const el = m.el, groupsNow = () => multi ? pickGroups(items, $('#g2', el).value) : [{ rows: pickRows(items, $('#g2', el).value) }], rowsNow = () => groupsNow().flatMap(g => g.rows), keyOf = r => (r.poNo ? r.poNo + '|' : '') + r.partNo + '|' + r.bin;
   const draw = () => {
@@ -3531,7 +3559,7 @@ function openPicking(items) {
         didParseCell: d => { if (d.section === 'body' && meta[d.row.index]?.g2) d.cell.styles.fillColor = [207, 232, 255]; },
         didDrawCell: d => { if (d.section === 'body' && d.column.index === ci && meta[d.row.index]) { doc.setDrawColor(60).setLineWidth(0.3).rect(d.cell.x + 3, d.cell.y + d.cell.height / 2 - 2, 4, 4); } }
       });
-      saveFile(multi ? `Picking-Gabungan-${today()}.pdf` : `Picking-${pdfSafe(items[0].po.poNo).replace(/[^\w-]+/g, '_')}.pdf`, doc.output('blob'));
+      printPDF(doc, multi ? `Picking-Gabungan-${today()}.pdf` : `Picking-${pdfSafe(items[0].po.poNo).replace(/[^\w-]+/g, '_')}.pdf`);
     }
   });
 }
