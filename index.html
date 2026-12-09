@@ -1362,26 +1362,43 @@ function bulkMoves(ids, done) {
   const m = modal(`<h3>Ubah Massal ${ms.length} Transaksi</h3>
   <details style="margin-bottom:10px"><summary class="mut" style="cursor:pointer;font-size:13px">Lihat transaksi yang dipilih</summary><div class="mut" style="font-size:12.5px;max-height:120px;overflow:auto;margin-top:6px">${ms.map(x => `${esc(fmtD(x.date))} · ${esc(partMap.get(x.partId)?.partNo || '?')} · ${x.dir === 'in' ? 'IN' : 'OUT'} ${fmtN(x.qty)}`).join('<br>')}</div></details>
   <p class="mut" style="margin:0 0 10px;font-size:13px">Isi hanya kolom yang ingin disamakan, misalnya No. BPB/GR/GI yang sama. Kolom yang dibiarkan kosong tidak diubah. Centang <b>kosongkan</b> untuk menghapus isi kolom itu pada semua transaksi terpilih.</p>
-  <form id="bf">${row('Tanggal', 'date', { type: 'date', noClr: true })}${row('No. Dokumen (BPB/GR/GI)', 'docNo')}${row('Form / Customer', 'party', { list: dirs.size === 1 && dirs.has('out') ? 'custlist' : 'srclist' })}${kindRow}${row('Ekspedisi', 'ekspedisi', { list: 'ekspList' })}${row('PO Cust / Req', 'poRef', { list: 'polist' })}${row('AWB / Resi', 'awb')}${row('Remark', 'note')}</form>
+  <form id="bf">${row('Tanggal', 'date', { type: 'date', noClr: true })}${row('No. Dokumen', 'docNo')}${row('Form / Customer', 'party', { list: dirs.size === 1 && dirs.has('out') ? 'custlist' : 'srclist' })}${kindRow}${row('Ekspedisi', 'ekspedisi', { list: 'ekspList' })}${row('PO Cust / Req', 'poRef', { list: 'polist' })}${row('AWB / Resi', 'awb')}${row('Remark', 'note')}
+  <div class="f" style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px"><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="bfmt" style="margin-top:3px"><span><b>Sesuaikan awalan No. Dokumen dengan format baru</b><br><span class="mut" style="font-size:12.5px">Awalan mengikuti FORM/TO tiap transaksi (misalnya SOLD CUSTOMER = SPT-EP26/26, ke cabang = GI-, dari IPE SGP = IT-). Bagian nomor yang sudah ada dipertahankan.</span></span></label><div id="bfv" style="margin-top:8px"></div></div></form>
   <div class="err" id="berr"></div><div class="actions"><button class="btn" data-x="c">Batal</button><button class="btn primary" data-x="s">Terapkan ke ${ms.length} transaksi</button></div>`);
+  /* pratinjau format baru per transaksi (berdasarkan isian form saat ini) */
+  const fmtPlan = () => {
+    const f = $('#bf', m.el), kv = f.elements.kind ? f.elements.kind.value : '', pv = f.elements.party.value.trim(), dv = f.elements.date.value, dn = f.elements.docNo.value.trim();
+    return ms.map(x => ({ x, ...docConvert(x.dir, kv || x.kind, pv || x.party, dv || x.date, f.elements.clr_docNo.checked ? '' : (dn || x.docNo)) }));
+  };
+  const LB = { A: 'ganti awalan', B: 'tambah awalan', C: 'format tak dikenal, dilewati', ok: 'sudah sesuai', rule: 'tanpa aturan awalan', none: 'tanpa nomor' };
+  const drawFmt = () => {
+    const box = $('#bfv', m.el); if (!$('#bfmt', m.el).checked) { box.innerHTML = ''; return; }
+    const pl = fmtPlan(), n = pl.filter(r => (r.st === 'A' || r.st === 'B') && r.to !== r.x.docNo).length;
+    box.innerHTML = `<div class="mut" style="font-size:12.5px;margin-bottom:4px"><b>${n}</b> dari ${pl.length} transaksi akan berubah</div><div class="tw" style="max-height:170px"><table><thead><tr><th>FORM/TO</th><th>No. lama</th><th>No. baru</th><th>Keterangan</th></tr></thead><tbody>${pl.slice(0, 150).map(r => `<tr><td>${esc(r.x.kind)}</td><td class="mono">${esc(r.x.docNo || '—')}</td><td class="mono">${r.st === 'A' || r.st === 'B' ? `<b>${esc(r.to)}</b>` : '—'}</td><td class="mut">${LB[r.st]}</td></tr>`).join('')}</tbody></table></div>${pl.length > 150 ? `<div class="mut" style="font-size:12px">…dan ${pl.length - 150} transaksi lain.</div>` : ''}`;
+  };
+  m.el.addEventListener('input', drawFmt); m.el.addEventListener('change', drawFmt);
   m.el.addEventListener('click', async e => {
     const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'c') return m.close();
     const f = $('#bf', m.el), err = $('#berr', m.el), patch = {}; err.textContent = '';
+    const fmt = $('#bfmt', m.el).checked, plan = fmt ? new Map(fmtPlan().map(r => [r.x.id, r])) : null;
     for (const k of ['docNo', 'party', 'ekspedisi', 'poRef', 'awb', 'note']) { const inp = f.elements[k]; if (f.elements['clr_' + k].checked) patch[k] = ''; else if (inp.value.trim()) patch[k] = inp.value.trim(); }
     if (f.elements.kind && f.elements.kind.value) patch.kind = f.elements.kind.value;
     if (f.elements.date.value) patch.date = f.elements.date.value;
-    if (!Object.keys(patch).length) { err.textContent = 'Isi minimal satu kolom yang ingin diubah.'; return; }
+    if (!Object.keys(patch).length && !fmt) { err.textContent = 'Isi minimal satu kolom yang ingin diubah, atau centang penyesuaian awalan No. Dokumen.'; return; }
     const bad = ms.find(x => closedSet.has((x.date || '').slice(0, 7)) || (patch.date && closedSet.has(patch.date.slice(0, 7))));
     if (bad) { err.textContent = lockMsg(closedSet.has((bad.date || '').slice(0, 7)) ? bad.date : patch.date); return; }
     b.disabled = true; let n = 0;
     const upd = x => {
       const o = { ...patch, updatedAt: nowISO() };
+      if (plan) { const r = plan.get(x.id); if (r && (r.st === 'A' || r.st === 'B')) o.docNo = r.to; }
       if ('party' in patch) { const pl = (x.dir === 'in' ? S.suppliers : S.customers).find(y => y.name.toLowerCase() === patch.party.toLowerCase()); o.partyId = pl && patch.party ? pl.id : ''; }
       if ('poRef' in patch) { const k = patch.poRef.toLowerCase(), po = k ? S.pos.find(p => p.poNo.toLowerCase() === k && p.status !== 'batal') : null; o.poId = po ? po.id : ''; }
       return db.doc('movements/' + x.id).update(o);
     };
-    const ok = await guarded(async () => { for (let i = 0; i < ms.length; i += 10) { await Promise.all(ms.slice(i, i + 10).map(upd)); n = Math.min(ms.length, i + 10); b.textContent = `Menyimpan ${n}/${ms.length}…`; } });
-    if (ok) { m.close(); toast(`${ms.length} transaksi diperbarui`); done && done(); } else { b.disabled = false; b.textContent = 'Coba lagi'; }
+    const tgt = !Object.keys(patch).length && plan ? ms.filter(x => ['A', 'B'].includes(plan.get(x.id)?.st)) : ms;   /* hanya penyesuaian awalan: lewati yang tidak berubah */
+    if (!tgt.length) { err.textContent = 'Tidak ada transaksi yang perlu disesuaikan awalannya.'; b.disabled = false; return; }
+    const ok = await guarded(async () => { for (let i = 0; i < tgt.length; i += 10) { await Promise.all(tgt.slice(i, i + 10).map(upd)); n = Math.min(tgt.length, i + 10); b.textContent = `Menyimpan ${n}/${tgt.length}…`; } });
+    if (ok) { m.close(); toast(`${tgt.length} transaksi diperbarui`); done && done(); } else { b.disabled = false; b.textContent = 'Coba lagi'; }
   });
 }
 const lockMsg = d => `Bulan ${(d || '').slice(0, 7)} sudah ditutup. Buka kembali di menu Tutup Bulan bila perlu mengubahnya.`;
@@ -1392,8 +1409,8 @@ async function delMove(id) {
 }
 /* Awalan No. Dokumen otomatis menurut FORM/TO (Barang Keluar) atau asal barang (Barang Masuk). Sisa nomor diketik user. */
 const IPE_BR_RE = /^(IPE|IPT)\s*(BJM|SMD|BPP|PTK|SBY|JKT|PKY)$/i, IPE_SGP_RE = /^(IPE|IPT)\s*SGP$/i;
-function docPre(dir, kind, party) {
-  const yy = today().slice(2, 4); kind = String(kind || '').trim().toUpperCase(); party = String(party || '').trim();
+function docPre(dir, kind, party, date) {
+  const yy = (date || today()).slice(2, 4); kind = String(kind || '').trim().toUpperCase(); party = String(party || '').trim();
   if (dir === 'out') {
     if (kind === 'SOLD CUSTOMER') return `SPT-EP${yy}/${yy}`;
     if (kind === 'BUNDLING') return `SPT-PP${yy}/${yy}`;
@@ -1449,6 +1466,17 @@ function openDrafts() {
       openTx(d.dir, { draftId: d.id, date: d.date, docNo: d.docNo, kind: d.kind, party: d.party, ekspedisi: d.ekspedisi, poRef: d.poRef, awb: d.awb, note: d.note, lines: (d.lines || []).map(l => ({ partId: l.partId, raw: l.raw, qty: l.q, po: l.po })) });
     }
   });
+}
+/* Ubah No. Dokumen lama ke awalan baru untuk satu transaksi. st: A awalan lama diganti, B hanya angka ditambah awalan, C format tak dikenal, ok sudah sesuai, rule tanpa aturan, none tanpa nomor. */
+const DOC_OLD_RE = /^(SPT-?(?:EP|PP)\s*\d{2}\s*\/\s*\d{2}|SPT-?(?:EP|PP)|IT|GI|GR|R|BPB|BK|BM)(?=[\d\-\/\s]|$)[\s\-\/]*/i;
+function docConvert(dir, kind, party, date, docNo) {
+  const d = String(docNo || '').trim(); if (!d) return { to: d, st: 'none' };
+  const want = docPre(dir, kind, party, date); if (!want) return { to: d, st: 'rule' };
+  if (d.toUpperCase().startsWith(want.toUpperCase())) return { to: d, st: 'ok' };
+  const mt = d.match(DOC_OLD_RE);
+  if (mt && d.slice(mt[0].length).trim()) return { to: want + d.slice(mt[0].length).trim(), st: 'A' };
+  if (/^\d+$/.test(d)) return { to: want + d, st: 'B' };
+  return { to: d, st: 'C' };
 }
 function openTx(dir, preset = {}) {
   if (!canWrite) return denied();
