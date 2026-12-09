@@ -1389,7 +1389,24 @@ async function delMove(id) {
   const mm = S.movements.find(x => x.id === id); if (mm && closedSet.has((mm.date || '').slice(0, 7))) return toast(lockMsg(mm.date), 'err');
   if (await confirmBox('Hapus transaksi ini? Saldo stok dan kartu stok akan ikut berubah. Untuk koreksi biasa, lebih baik buat transaksi “KOREKSI”.')) { if (await guarded(() => db.doc('movements/' + id).delete())) toast('Transaksi dihapus'); }
 }
-const SOLD_PRE = () => { const yy = today().slice(2, 4); return `SPT-EP${yy}/${yy}`; };
+/* Awalan No. Dokumen otomatis menurut FORM/TO (Barang Keluar) atau asal barang (Barang Masuk). Sisa nomor diketik user. */
+const IPE_BR_RE = /^(IPE|IPT)\s*(BJM|SMD|BPP|PTK|SBY|JKT|PKY)$/i, IPE_SGP_RE = /^(IPE|IPT)\s*SGP$/i;
+function docPre(dir, kind, party) {
+  const yy = today().slice(2, 4); kind = String(kind || '').trim().toUpperCase(); party = String(party || '').trim();
+  if (dir === 'out') {
+    if (kind === 'SOLD CUSTOMER') return `SPT-EP${yy}/${yy}`;
+    if (kind === 'BUNDLING') return `SPT-PP${yy}/${yy}`;
+    if (kind === 'WH03 SERVICE' || kind === 'PART DAMAGE') return 'IT-';
+    if (/^IPE\s/.test(kind)) return 'GI-';              /* ke cabang (IPE BJM, SMD, BPP, PTK, SBY, JKT, PKY) */
+    return '';
+  }
+  if (kind === 'RETURN CUSTOMER') return 'R-';
+  if (kind === 'IN') { if (IPE_SGP_RE.test(party)) return 'IT-'; if (IPE_BR_RE.test(party)) return 'GR-'; }   /* IPE SGP = IT-, dari cabang IPE = GR- */
+  return '';
+}
+const SOLD_PRE = () => docPre('out', 'SOLD CUSTOMER');
+const isPreOnly = v => { v = String(v || '').trim(); return !v || /^(SPT-(EP|PP)\d\d\/\d\d|IT-|GI-|GR-|R-)$/i.test(v); };   /* hanya awalan, belum ada nomor */
+const OUT_FORM_TYPES = OUT_TYPES.filter(k => k !== 'PART RETURN');   /* PART RETURN pasti barang masuk (RETURN CUSTOMER) */
 function nextDocNo(prefix) {
   const pre = `${prefix}-${today().replace(/-/g, '').slice(2, 6)}-`;
   let mx = 0; for (const m of S.movements) if ((m.docNo || '').startsWith(pre)) mx = Math.max(mx, parseInt(m.docNo.slice(pre.length), 10) || 0);
@@ -1411,7 +1428,7 @@ function openDrafts() {
   const nLines = d => d.dir === 'batch' ? (d.blocks || []).reduce((t, b) => t + (b.lines || []).length, 0) : (d.lines || []).filter(l => l.raw || l.q).length;
   const body = () => { const ds = draftList(); return `<h3>Draft Transaksi</h3>
     <p class="mut" style="margin:0 0 10px;font-size:13px">Draft tersimpan di browser perangkat ini (bukan di database) dan <b>belum mengubah stok</b> sampai Anda menekan tombol simpan di formnya. Draft hanya terlihat oleh akun Anda di perangkat ini.</p>
-    ${ds.length ? `<div class="tw" style="border:0;max-height:55vh"><table><thead><tr><th>Disimpan</th><th>Jenis</th><th>Tanggal</th><th>No. Dokumen</th><th>Dari / Customer</th><th>PO</th><th class="n">Baris</th><th></th></tr></thead><tbody>${ds.map(d => { const j = JENIS[d.dir] || ['gray', d.dir], bt = d.dir === 'batch', docs = (d.blocks || []).map(x => x.doc).filter(x => x && x !== SOLD_PRE()); return `<tr><td class="nw">${esc(new Date(d.at).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td><td><span class="chip ${j[0]}">${esc(j[1])}</span></td><td class="nw">${esc(fmtD(d.date))}</td><td>${esc(bt ? (docs[0] ? docs[0] + (docs.length > 1 ? ' (+' + (docs.length - 1) + ')' : '') : '—') : (d.docNo || d.poNo || '—'))}</td><td>${esc(bt ? '—' : (d.party || d.custText || '—'))}</td><td>${esc(bt ? (d.blocks || []).length + ' PO' : (d.poRef || '—'))}</td><td class="n">${fmtN(nLines(d))}</td><td class="nw"><button class="btn sm primary" data-x="open" data-id="${esc(d.id)}">Lanjutkan</button> <button class="btn sm" data-x="del" data-id="${esc(d.id)}">Hapus</button></td></tr>`; }).join('')}</tbody></table></div>` : empty('Belum ada draft. Tekan “Simpan Draft” di form Barang Masuk, Barang Keluar, Barang Keluar Gabungan, atau Tambah PO untuk menunda input.')}
+    ${ds.length ? `<div class="tw" style="border:0;max-height:55vh"><table><thead><tr><th>Disimpan</th><th>Jenis</th><th>Tanggal</th><th>No. Dokumen</th><th>Dari / Customer</th><th>PO</th><th class="n">Baris</th><th></th></tr></thead><tbody>${ds.map(d => { const j = JENIS[d.dir] || ['gray', d.dir], bt = d.dir === 'batch', docs = (d.blocks || []).map(x => x.doc).filter(x => x && !isPreOnly(x)); return `<tr><td class="nw">${esc(new Date(d.at).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td><td><span class="chip ${j[0]}">${esc(j[1])}</span></td><td class="nw">${esc(fmtD(d.date))}</td><td>${esc(bt ? (docs[0] ? docs[0] + (docs.length > 1 ? ' (+' + (docs.length - 1) + ')' : '') : '—') : (d.docNo || d.poNo || '—'))}</td><td>${esc(bt ? '—' : (d.party || d.custText || '—'))}</td><td>${esc(bt ? (d.blocks || []).length + ' PO' : (d.poRef || '—'))}</td><td class="n">${fmtN(nLines(d))}</td><td class="nw"><button class="btn sm primary" data-x="open" data-id="${esc(d.id)}">Lanjutkan</button> <button class="btn sm" data-x="del" data-id="${esc(d.id)}">Hapus</button></td></tr>`; }).join('')}</tbody></table></div>` : empty('Belum ada draft. Tekan “Simpan Draft” di form Barang Masuk, Barang Keluar, Barang Keluar Gabungan, atau Tambah PO untuk menunda input.')}
     <div class="actions"><button class="btn" data-x="c">Tutup</button></div>`; };
   const m = modal(body(), { wide: true });
   m.el.addEventListener('click', async e => {
@@ -1436,11 +1453,11 @@ function openTx(dir, preset = {}) {
   if (!canWrite) return denied();
   if (!dataReady()) { toast(READY_MSG, 'err'); return; }
   if (!S.parts.length) { toast('Tambahkan spare part terlebih dahulu.', 'err'); return; }
-  const types = dir === 'in' ? IN_TYPES : OUT_TYPES;
+  const types = dir === 'in' ? IN_TYPES : OUT_FORM_TYPES;
   const m = modal(`<h3>${dir === 'in' ? 'Barang Masuk (IN)' : 'Barang Keluar (OUT)'}${preset.title ? ' <span class="chip info">' + esc(preset.title) + '</span>' : ''}${preset.draftId ? ' <span class="chip gray">Draft</span>' : ''}</h3>
   <form id="tx"><div class="grid">
     ${fld('Tanggal', 'date', { type: 'date', val: preset.date || today(), attrs: 'required' })}
-    ${fld('No. Dokumen (BPB/GR/GI)', 'docNo', { val: preset.docNo || (dir === 'out' && (preset.kind || types[0]) === 'SOLD CUSTOMER' ? SOLD_PRE() : ''), ph: dir === 'in' ? 'BPB/GR (boleh dikosongkan)' : 'Isi untuk SOLD CUSTOMER' })}
+    ${fld('No. Dokumen', 'docNo', { val: preset.docNo || docPre(dir, preset.kind || types[0], preset.party), ph: dir === 'in' ? 'Awalan terisi otomatis; lanjutkan nomornya (boleh dikosongkan)' : 'Awalan terisi otomatis sesuai FORM/TO; lanjutkan nomornya' })}
     ${fld('FORM/TO', 'kind', { opts: types.map(k => [k, k]), val: preset.kind || types[0] })}
     ${fld(dir === 'in' ? 'Dari (FORM/CUSTOMER)' : 'Customer / penerima (FORM/CUSTOMER)', 'party', { val: preset.party || '', list: dir === 'in' ? 'srclist' : 'custlist', ph: dir === 'in' ? 'mis. IPE SGP' : 'Ketik / pilih customer' })}
     ${fld('Ekspedisi', 'ekspedisi', { val: preset.ekspedisi || '', list: 'ekspList' })}
@@ -1472,11 +1489,10 @@ function openTx(dir, preset = {}) {
   const findSO = () => { const v = E.poRef.value.trim().toUpperCase(); return v ? S.sorders.filter(l => String(l.period || '').trim().toUpperCase() === v) : []; };
   const togglePO = () => { $('#fillpo', el).hidden = !((dir === 'out' && findPO()) || (dir === 'in' && findSO().length)); };
   E.poRef.addEventListener('input', togglePO);
-  E.kind.addEventListener('change', () => {
-    const cur = E.docNo.value.trim(), pre = SOLD_PRE();
-    if (E.kind.value === 'SOLD CUSTOMER') { if (!cur) { E.docNo.value = pre; } }
-    else if (cur === pre) E.docNo.value = '';
-  });
+  /* awalan No. Dokumen ikut berubah saat FORM/TO atau asal barang diganti, selama nomornya belum diketik user */
+  let autoPre = docPre(dir, E.kind.value, E.party.value);
+  const syncDoc = () => { const cur = E.docNo.value.trim(), np = docPre(dir, E.kind.value, E.party.value); if (!cur || cur === autoPre) E.docNo.value = np; autoPre = np; };
+  E.kind.addEventListener('change', syncDoc); E.party.addEventListener('input', syncDoc); E.party.addEventListener('change', syncDoc);
   ls.addEventListener('input', e => { if (e.target.classList.contains('lp')) info(e.target.parentElement); if (e.target.classList.contains('lpo')) refreshPO(); });
   E.poRef.addEventListener('input', refreshPO);
   if (preset.lines && preset.lines.length) preset.lines.forEach(l => addLine(l.partId, l.qty, l.po || '', l.raw || '')); else addLine();
@@ -1491,7 +1507,7 @@ function openTx(dir, preset = {}) {
       const err = $('#terr', el); err.textContent = '';
       const v = Object.fromEntries(new FormData(f)), t = k => (v[k] || '').trim();
       const ln = [...ls.children].map(r => ({ partId: partFromText($('.lp', r).value)?.id || '', raw: $('.lp', r).value.trim(), q: $('.lq', r).value, po: $('.lpo', r).value.trim() })).filter(l => l.raw || l.q || l.po);
-      if (!ln.length && !['party', 'poRef', 'awb', 'note', 'ekspedisi'].some(t) && (!t('docNo') || t('docNo') === SOLD_PRE())) { err.textContent = 'Belum ada isian untuk disimpan sebagai draft.'; return; }
+      if (!ln.length && !['party', 'poRef', 'awb', 'note', 'ekspedisi'].some(t) && isPreOnly(t('docNo'))) { err.textContent = 'Belum ada isian untuk disimpan sebagai draft.'; return; }
       if (!draftId) draftId = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       if (!draftPut({ id: draftId, dir, at: nowISO(), date: v.date || today(), docNo: t('docNo'), kind: v.kind, party: t('party'), ekspedisi: t('ekspedisi'), poRef: t('poRef'), awb: t('awb'), note: t('note'), lines: ln })) { err.textContent = 'Draft gagal disimpan (penyimpanan browser penuh atau diblokir).'; return; }
       m.close(); toast('Draft tersimpan. Buka lewat tombol “Draft” untuk melanjutkan.'); preset.onDone && preset.onDone(false);
@@ -1512,7 +1528,7 @@ function openTx(dir, preset = {}) {
       const findPOref = r => { const k = (r || '').trim().toLowerCase(); return k ? S.pos.find(p => p.poNo.toLowerCase() === k && p.status !== 'batal') : null; };
       b.disabled = true; let autoRecv = 0;
       const ok = await guarded(async () => {
-        const t0 = Date.now(); let ln = 0; const rowsTx = []; for (const l of lines) { const ref = (l.po || v.poRef || '').trim(), po = findPOref(ref); ln++; rowsTx.push({ docNo: (v.docNo.trim() === SOLD_PRE() ? '' : v.docNo.trim()), date: v.date, partId: l.p.id, qty: l.q, dir, kind: v.kind, party, partyId: pl ? pl.id : '', poRef: ref, poId: po ? po.id : '', ekspedisi: (v.ekspedisi || '').trim(), awb: (v.awb || '').trim(), note: (v.note || '').trim(), by: uid, ln, bt: new Date(t0).toISOString(), at: new Date(t0 + ln).toISOString() }); }
+        const t0 = Date.now(); let ln = 0; const rowsTx = []; for (const l of lines) { const ref = (l.po || v.poRef || '').trim(), po = findPOref(ref); ln++; rowsTx.push({ docNo: (isPreOnly(v.docNo) ? '' : v.docNo.trim()), date: v.date, partId: l.p.id, qty: l.q, dir, kind: v.kind, party, partyId: pl ? pl.id : '', poRef: ref, poId: po ? po.id : '', ekspedisi: (v.ekspedisi || '').trim(), awb: (v.awb || '').trim(), note: (v.note || '').trim(), by: uid, ln, bt: new Date(t0).toISOString(), at: new Date(t0 + ln).toISOString() }); }
         await db.collection('movements').addAtomic(rowsTx);   /* satu INSERT: semua baris masuk atau tidak sama sekali */
         if (dir === 'in') autoRecv = await brAutoReceive(lines.map(l => ({ partId: l.p.id, q: l.q, po: findPOref((l.po || v.poRef || '').trim()) })).filter(x => x.po));
       });
@@ -3381,15 +3397,17 @@ function sendBatchForm(blocks, preset = {}) {
   <p class="mut" style="margin:0 0 10px;font-size:13px">Isi data umum sekali. Tiap PO tercatat sebagai dokumen sendiri: <b>customer dan PO Cust terisi otomatis</b>, Anda hanya perlu mengisi <b>No. Dokumen (BPB/GI)</b> tiap PO.</p>
   <form id="sb"><div class="grid">
     ${fld('Tanggal', 'date', { type: 'date', val: preset.date || today(), attrs: 'required' })}
-    ${fld('FORM/TO', 'kind', { opts: OUT_TYPES.map(k => [k, k]), val: preset.kind || 'SOLD CUSTOMER' })}
+    ${fld('FORM/TO', 'kind', { opts: OUT_FORM_TYPES.map(k => [k, k]), val: preset.kind || 'SOLD CUSTOMER' })}
     ${fld('Ekspedisi', 'ekspedisi', { val: preset.ekspedisi || '', list: 'ekspList' })}
     ${fld('AWB / Resi', 'awb', { val: preset.awb || '' })}
   </div></form>
   <div class="sb-bar"><span class="mut" style="font-size:12.5px">Nomor dokumen tiap PO biasanya berurutan. Isi nomor pertama, lalu klik tombol ini:</span><button class="btn sm" data-x="seq">Isi nomor berurutan</button></div>
-  <div id="sbl">${blocks.map((b, i) => `<div class="sb" data-i="${i}"><div class="sb-h"><div><b class="mono">PO ${esc(b.po.poNo)}</b> ${b.par ? '<span class="chip warn">PARALEL</span>' : ''}<div class="mut" style="font-size:12.5px">${esc(b.c?.name || '')}${b.po.plant ? ' · ' + esc(b.po.plant) : ''}</div></div><label>No. Dokumen (BPB/GI)<input class="sdoc" value="${esc(b.doc || SOLD_PRE())}" placeholder="mis. ${esc(SOLD_PRE())}…"></label></div>
+  <div id="sbl">${blocks.map((b, i) => `<div class="sb" data-i="${i}"><div class="sb-h"><div><b class="mono">PO ${esc(b.po.poNo)}</b> ${b.par ? '<span class="chip warn">PARALEL</span>' : ''}<div class="mut" style="font-size:12.5px">${esc(b.c?.name || '')}${b.po.plant ? ' · ' + esc(b.po.plant) : ''}</div></div><label>No. Dokumen (BPB/GI)<input class="sdoc" value="${esc(b.doc || docPre('out', preset.kind || 'SOLD CUSTOMER'))}" placeholder="mis. ${esc(docPre('out', preset.kind || 'SOLD CUSTOMER') || 'nomor dokumen')}…"></label></div>
     <table class="sbt"><tbody>${b.lines.map((l, k) => { const p = partMap.get(l.partId) || {}; return `<tr data-k="${k}"><td class="mono"><b>${esc(p.partNo)}</b></td><td class="sbd">${esc(p.name || '')}</td><td class="mut">${esc(p.location || '')}</td><td class="n"><input class="sq" type="number" min="0" step="any" value="${l.qty}"></td><td class="mut n">stok ${fmtN(stock(l.partId))}</td><td><button type="button" class="btn sm" data-x="rm" title="Buang baris ini">×</button></td></tr>`; }).join('')}</tbody></table></div>`).join('')}</div>
   <div class="err" id="sberr"></div><div class="actions"><button class="btn" data-x="draft" style="margin-right:auto" title="Simpan isian ini untuk dilanjutkan nanti (belum mengubah stok)">💾 Simpan Draft</button><button class="btn" data-x="c">Batal</button><button class="btn primary" data-x="s">Simpan semua (${nBlk} dokumen)</button></div>`, { wide: true });
   const el = m.el, f = $('#sb', el);
+  let autoPreB = docPre('out', f.elements.kind.value);
+  f.elements.kind.addEventListener('change', () => { const np = docPre('out', f.elements.kind.value); el.querySelectorAll('.sdoc').forEach(i => { const cur = i.value.trim(); if (!cur || cur === autoPreB) { i.value = np; i.placeholder = 'mis. ' + (np || 'nomor dokumen') + '…'; } }); autoPreB = np; });
   el.addEventListener('click', async e => {
     const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x;
     if (x === 'c') return m.close();
@@ -3411,19 +3429,19 @@ function sendBatchForm(blocks, preset = {}) {
     if (x !== 's') return;
     const err = $('#sberr', el); err.textContent = '';
     if (!f.reportValidity()) return;
-    const v = Object.fromEntries(new FormData(f)), pre = SOLD_PRE();
+    const v = Object.fromEntries(new FormData(f));
     if (closedSet.has((v.date || '').slice(0, 7))) { err.textContent = lockMsg(v.date); return; }
     const docs = [...el.querySelectorAll('.sb')].map(box => { const bk = blocks[+box.dataset.i]; return { bk, doc: $('.sdoc', box).value.trim(), lines: [...box.querySelectorAll('tbody tr')].map(tr => ({ partId: bk.lines[+tr.dataset.k].partId, q: parseFloat($('.sq', tr).value) })) }; });
     if (!docs.length) { err.textContent = 'Tidak ada baris untuk disimpan.'; return; }
     const sum = new Map();
     for (const d of docs) for (const l of d.lines) { if (!(l.q > 0)) { err.textContent = `Qty untuk ${partMap.get(l.partId)?.partNo} (PO ${d.bk.po.poNo}) harus lebih dari 0.`; return; } sum.set(l.partId, (sum.get(l.partId) || 0) + l.q); }
     for (const [id, q] of sum) if (q > stock(id)) { const p = partMap.get(id); err.textContent = `Stok ${p.partNo} tidak cukup: tersedia ${fmtN(stock(id))} ${p.unit}, total diminta ${fmtN(q)}.`; return; }
-    const noDoc = v.kind === 'SOLD CUSTOMER' ? docs.filter(d => !d.doc || d.doc === pre) : [];
+    const noDoc = ['SOLD CUSTOMER', 'BUNDLING'].includes(v.kind) ? docs.filter(d => isPreOnly(d.doc)) : [];
     if (noDoc.length && !(await confirmBox(`${noDoc.length} PO belum diisi No. Dokumen (${noDoc.map(d => d.bk.po.poNo).join(', ')}). Tetap simpan tanpa nomor dokumen?`, 'Ya, simpan', false))) return;
     b.disabled = true;
     const ok = await guarded(async () => {
       const t0 = Date.now(); let ln = 0;
-      const rowsTx = []; for (const d of docs) for (const l of d.lines) { ln++; rowsTx.push({ docNo: d.doc === pre ? '' : d.doc, date: v.date, partId: l.partId, qty: l.q, dir: 'out', kind: v.kind, party: d.bk.c?.name || '', partyId: d.bk.po.customerId || '', poRef: d.bk.po.poNo, poId: d.bk.po.id, ekspedisi: (v.ekspedisi || '').trim(), awb: (v.awb || '').trim(), note: '', by: uid, ln, bt: new Date(t0).toISOString(), at: new Date(t0 + ln).toISOString() }); }
+      const rowsTx = []; for (const d of docs) for (const l of d.lines) { ln++; rowsTx.push({ docNo: isPreOnly(d.doc) ? '' : d.doc, date: v.date, partId: l.partId, qty: l.q, dir: 'out', kind: v.kind, party: d.bk.c?.name || '', partyId: d.bk.po.customerId || '', poRef: d.bk.po.poNo, poId: d.bk.po.id, ekspedisi: (v.ekspedisi || '').trim(), awb: (v.awb || '').trim(), note: '', by: uid, ln, bt: new Date(t0).toISOString(), at: new Date(t0 + ln).toISOString() }); }
       await db.collection('movements').addAtomic(rowsTx);
     });
     if (ok) { if (draftId) draftDel(draftId); m.close(); toast(`${docs.length} dokumen (${docs.reduce((t, d) => t + d.lines.length, 0)} baris) tersimpan`); } else b.disabled = false;
