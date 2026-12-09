@@ -923,7 +923,7 @@ function viewParts() {
     </div>
     <div class="bar tx2">
       <span id="bk"></span><span class="acts">
-      <span class="bgrp" role="group" aria-label="Aksi data spare part"><button class="btn" data-act="cekbin" title="Tarik data per lokasi bin untuk daily stock check">Cek Stok per Bin</button><button class="btn" data-act="csv">Export CSV</button>${canWrite ? '<button class="btn" data-act="import">Impor CSV</button><button class="btn" data-act="xl">Impor Excel SOH</button><button class="btn" data-act="xk">Impor Kartu Stok</button><button class="btn" data-act="xu">Perbarui Harga/Model dari SOH</button>' : ''}</span>
+      <span class="bgrp" role="group" aria-label="Aksi data spare part"><button class="btn" data-act="cekbin" title="Tarik data per lokasi bin untuk daily stock check">Cek Stok per Bin</button><button class="btn" data-act="csv">Export CSV</button>${canWrite ? '<button class="btn" data-act="import">Impor CSV</button><button class="btn" data-act="xl">Impor Excel SOH</button><button class="btn" data-act="xk">Impor Kartu Stok</button><button class="btn" data-act="xu">Perbarui Harga/Model dari SOH</button><button class="btn" data-act="binmass" title="Ubah bin banyak part sekaligus dengan menempel dari Excel. Tanpa Excel: centang part di tabel lalu pilih Ubah Bin per Part">Ubah Bin dari Excel</button>' : ''}</span>
       ${canWrite ? '<span class="vsep"></span><button class="btn primary" data-act="add">+ Spare Part</button>' : ''}
       </span>
     </div>
@@ -951,6 +951,7 @@ function viewParts() {
         if (!free.length) { toast('Semua part terpilih punya riwayat transaksi/PO, jadi tidak bisa dihapus.', 'err'); return; }
         delMany('parts', free, 'spare part', () => { sel.clear(); this.fill(); }, skip ? ` (${skip} part dilewati karena punya riwayat transaksi/PO)` : '');
       }
+      if (a === 'bingrid') bulkBinGrid(ids, () => { sel.clear(); this.fill(); });
       if (a === 'bulk') bulkParts(ids, () => { sel.clear(); this.fill(); });
       if (a === 'clrsel') { sel.clear(); F.parts.only = false; this.fill(); }
       if (a === 'onlysel') { F.parts.only = !F.parts.only; this.fill(); }
@@ -959,6 +960,7 @@ function viewParts() {
       if (a === 'xl') importExcel();
       if (a === 'xk') importKartu();
       if (a === 'xu') updateFromSOH();
+      if (a === 'binmass') bulkBin(() => this.fill());
       if (a === 'csv') exportCSV('spare-part', [['No. Part', 'Nama', 'Kategori', 'Model/Aplikasi', 'Satuan', 'Lokasi Rak', 'Supplier', 'Stok', 'Stok Minimum', 'Harga (Rp)', 'Nilai Stok (Rp)', 'Status'], ...rows.map(p => [p.partNo, p.name, p.category, p.model, p.unit, p.location, suppMap.get(p.supplierId)?.name || '', stock(p.id), minOf(p), p.price, stock(p.id) * (p.price || 0), partStatus(p).k])]);
     },
     fill() {
@@ -968,10 +970,77 @@ function viewParts() {
       const selP = (F.parts.sel = F.parts.sel || new Set()); if (!selP.size) F.parts.only = false;
       rows = F.parts.only ? S.parts.filter(p => selP.has(p.id)).sort((a, b) => byText(a.partNo, b.partNo)) : S.parts.filter(p => (!q || [p.partNo, p.name, p.model, p.location, p.category].join(' ').toLowerCase().includes(q)) && (!F.parts.cat || p.category === F.parts.cat) && (!F.parts.st || partStatus(p).k === F.parts.st) && (!F.parts.hide || stock(p.id) > 0) && incOk(p, F.parts.inc)).sort((a, b) => byText(a.partNo, b.partNo));
       const sel = (F.parts.sel = F.parts.sel || new Set()); for (const i of [...sel]) if (!S.parts.some(x => x.id === i)) sel.delete(i);
-      const bk = $('#bk'); if (bk) bk.innerHTML = canWrite && sel.size ? (sel.size === 1 ? `<button class="btn primary" data-act="edit">Edit</button>${isFull ? '<button class="btn" data-act="del">Hapus</button>' : ''}` : `<button class="btn primary" data-act="bulk">Ubah Massal (${sel.size})</button>${isFull ? `<button class="btn" data-act="delmany">Hapus (${sel.size})</button>` : ''}`) + `<button class="btn${F.parts.only ? ' primary' : ''}" data-act="onlysel" title="${F.parts.only ? 'Kembali menampilkan semua spare part sesuai filter' : 'Sembunyikan baris yang tidak dicentang'}">${F.parts.only ? 'Tampilkan semua' : 'Hanya tampilkan yang terpilih'}</button><button class="btn" data-act="clrsel">Batal pilih (${sel.size})</button>` : '';
+      const bk = $('#bk'); if (bk) bk.innerHTML = canWrite && sel.size ? (sel.size === 1 ? `<button class="btn primary" data-act="edit">Edit</button>${isFull ? '<button class="btn" data-act="del">Hapus</button>' : ''}` : `<button class="btn primary" data-act="bulk">Ubah Massal (${sel.size})</button><button class="btn primary" data-act="bingrid" title="Isi bin baru untuk tiap part langsung di layar, tanpa Excel">Ubah Bin per Part (${sel.size})</button>${isFull ? `<button class="btn" data-act="delmany">Hapus (${sel.size})</button>` : ''}`) + `<button class="btn${F.parts.only ? ' primary' : ''}" data-act="onlysel" title="${F.parts.only ? 'Kembali menampilkan semua spare part sesuai filter' : 'Sembunyikan baris yang tidak dicentang'}">${F.parts.only ? 'Tampilkan semua' : 'Hanya tampilkan yang terpilih'}</button><button class="btn" data-act="clrsel">Batal pilih (${sel.size})</button>` : '';
       $('#tbl').innerHTML = rows.length ? `<table class="pt"><colgroup><col style="width:44px"><col style="width:13%"><col style="width:21%"><col style="width:8%"><col style="width:11%"><col style="width:8%"><col style="width:5%"><col style="width:12%"><col style="width:8%"><col style="width:10%"></colgroup><thead><tr>${canWrite ? `<th style="width:44px"><input type="checkbox" id="selall" ${rows.length && rows.every(x => sel.has(x.id)) ? 'checked' : ''} title="Pilih semua yang tampil" style="width:18px;height:18px"></th>` : '<th></th>'}<th>No. Part</th><th>Nama</th><th>Model</th><th>Lokasi</th><th class="n">Stok</th><th class="n">Min</th><th class="n">Harga</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(p => { const s = partStatus(p); return `<tr ${sel.has(p.id) ? 'style="background:#fff8e1"' : ''}>${canWrite ? `<td><input type="checkbox" data-sel="${p.id}" ${sel.has(p.id) ? 'checked' : ''} style="width:18px;height:18px"></td>` : '<td></td>'}<td class="mono nw"><b>${esc(p.partNo)}</b></td><td class="nm">${esc(p.name)}<div class="mut" style="font-size:12px">${esc(suppMap.get(p.supplierId)?.name || '')}</div></td><td title="${esc(p.model)}">${esc(p.model)}</td><td class="nw">${esc(p.location)}</td><td class="n nw"><b>${fmtN(stock(p.id))}</b> <span class="mut">${esc(p.unit)}</span></td><td class="n">${fmtN(minOf(p))}</td><td class="n nw">${fmtRp(p.price)}</td><td class="nw"><span class="chip ${s.c}">${s.k}</span></td><td class="act nw"><button class="btn sm ghost" data-act="kartu" data-id="${p.id}">Kartu stok</button></td></tr>`; }).join('')}</tbody></table>` : empty(S.parts.length ? 'Tidak ada spare part yang cocok dengan filter.' : (loaded.parts ? 'Belum ada spare part. Klik “+ Spare Part” atau “Impor CSV”.' : 'Memuat…'));
     }
   };
+}
+/* Ubah lokasi bin banyak part sekaligus, masing-masing bin berbeda: tempel 2 kolom dari Excel (No. Part, Bin baru). */
+/* Ubah bin banyak part dengan bin berbeda-beda tanpa Excel: part dicentang di tabel, bin baru diisi langsung di layar. */
+function bulkBinGrid(ids, done) {
+  if (!canWrite) return denied();
+  const ps = ids.map(i => S.parts.find(x => x.id === i)).filter(Boolean).sort((a, b) => byText(a.partNo, b.partNo));
+  if (!ps.length) { toast('Pilih minimal satu spare part.', 'err'); return; }
+  const bins = [...new Set(S.parts.map(p => (p.location || '').trim()).filter(Boolean))].sort(byText);
+  const m = modal(`<h3>Ubah Bin per Part (${ps.length})</h3>
+  <p class="mut" style="margin:0 0 8px;font-size:13px">Isi bin baru di kolom kanan untuk tiap part. Tekan <b>Enter</b> untuk pindah ke baris berikutnya. Baris yang tidak diubah dibiarkan seperti semula.</p>
+  <div class="tw" style="max-height:52vh"><table><thead><tr><th>No. Part</th><th>Nama</th><th>Bin lama</th><th style="width:190px">Bin baru</th></tr></thead><tbody>${ps.map(p => `<tr><td class="mono">${esc(p.partNo)}</td><td>${esc(p.name)}</td><td>${esc(p.location || '—')}</td><td><input class="bn" data-id="${p.id}" data-old="${esc((p.location || '').trim().toUpperCase())}" value="${esc((p.location || '').trim())}" list="bnl" autocomplete="off" style="width:100%;text-transform:uppercase"></td></tr>`).join('')}</tbody></table></div>
+  <datalist id="bnl">${bins.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+  <div class="err" id="berr"></div><div class="actions"><span class="mut" id="bcnt" style="margin-right:auto;align-self:center;font-size:13px"></span><button class="btn" data-x="c">Batal</button><button class="btn primary" data-x="go" disabled>Simpan</button></div>`, { wide: true });
+  const ins = () => [...m.el.querySelectorAll('.bn')], chg = () => ins().filter(i => i.value.trim().toUpperCase() !== i.dataset.old);
+  const upd = () => { const n = chg().length, g = $('[data-x=go]', m.el); g.disabled = !n; g.textContent = n ? `Simpan ${n} perubahan` : 'Simpan'; $('#bcnt', m.el).textContent = n ? `${n} part diubah` : ''; ins().forEach(i => { i.style.background = i.value.trim().toUpperCase() !== i.dataset.old ? '#fff8e1' : ''; }); };
+  m.el.addEventListener('input', e => { if (e.target.classList.contains('bn')) upd(); });
+  m.el.addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.classList.contains('bn')) return; e.preventDefault(); const a = ins(), k = a.indexOf(e.target); (a[k + 1] || e.target).focus(); (a[k + 1] || e.target).select(); });
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'c') return m.close();
+    const todo = chg().map(i => ({ id: i.dataset.id, bin: i.value.trim().toUpperCase() })); if (!todo.length) return;
+    b.disabled = true; let n = 0;
+    const ok = await guarded(async () => { for (let i = 0; i < todo.length; i += 10) { await Promise.all(todo.slice(i, i + 10).map(x => db.doc('parts/' + x.id).update({ location: x.bin, updatedAt: nowISO() }))); n = Math.min(todo.length, i + 10); b.textContent = `Menyimpan ${n}/${todo.length}…`; } });
+    if (ok) { m.close(); toast(`${todo.length} lokasi bin diperbarui`); done && done(); } else { b.disabled = false; b.textContent = 'Coba lagi'; }
+  });
+  const f = ins()[0]; if (f) setTimeout(() => { f.focus(); f.select(); }, 50);
+}
+function bulkBin(done) {
+  if (!canWrite) return denied();
+  const norm = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const exact = new Map(S.parts.map(p => [String(p.partNo).trim().toUpperCase(), p])), loose = new Map();
+  for (const p of S.parts) { const k = norm(p.partNo); loose.set(k, loose.has(k) ? null : p); }
+  const m = modal(`<h3>Ubah Bin Massal</h3>
+  <p class="mut" style="margin:0 0 8px">Tempel dua kolom dari Excel: <b>No. Part</b> dan <b>Bin baru</b> (satu part per baris, bin boleh berbeda-beda). Baris judul akan dilewati otomatis. Hanya mengubah lokasi bin; stok dan transaksi tidak berubah.</p>
+  <textarea id="bt" rows="6" placeholder="SP-001&#9;A-01-02&#10;SP-002&#9;B-03-01&#10;SP-003&#9;C-10-05" style="width:100%;font-family:ui-monospace,monospace;font-size:13px;box-sizing:border-box"></textarea>
+  <div id="bpv" style="margin-top:10px"></div><div class="err" id="berr"></div>
+  <div class="actions"><button class="btn" data-x="c">Batal</button><button class="btn primary" data-x="go" disabled>Simpan</button></div>`, { wide: true });
+  let plan = [];
+  const parse = () => {
+    const seen = new Map(), out = [];
+    for (const raw of $('#bt', m.el).value.split(/\r?\n/)) {
+      if (!raw.trim()) continue;
+      const c = raw.split(/\t|;|,(?=\s*\S+\s*$)/).map(x => x.trim()); if (c.length < 2 || !c[0]) { out.push({ no: c[0] || raw.trim(), bin: '', st: 'fmt' }); continue; }
+      const no = c[0], bin = c[1].toUpperCase();
+      if (/^(no\.?\s*part|part\s*(no|number)?|nomor part|kode)$/i.test(no) && /bin|lokasi|location/i.test(bin)) continue;
+      const pt = exact.get(no.toUpperCase()) || loose.get(norm(no));
+      let st = 'ok';
+      if (!pt) st = 'none'; else if (!bin) st = 'fmt'; else if (seen.has(pt.id)) st = 'dup'; else if ((pt.location || '').toUpperCase() === bin) st = 'same';
+      if (pt) seen.set(pt.id, true);
+      out.push({ no, bin, pt, st });
+    }
+    return out;
+  };
+  const LBL = { ok: ['ok', 'Akan diubah'], same: ['gray', 'Sama (dilewati)'], none: ['bad', 'Part tidak ditemukan'], dup: ['warn', 'Dobel (dilewati)'], fmt: ['bad', 'Format salah'] };
+  const draw = () => {
+    plan = parse(); const n = plan.filter(x => x.st === 'ok').length, cnt = k => plan.filter(x => x.st === k).length;
+    $('#bpv', m.el).innerHTML = plan.length ? `<div class="mut" style="margin-bottom:6px"><b>${n}</b> akan diubah${cnt('same') ? ` · ${cnt('same')} sama` : ''}${cnt('none') ? ` · <span style="color:#b91c1c">${cnt('none')} tidak ditemukan</span>` : ''}${cnt('dup') ? ` · ${cnt('dup')} dobel` : ''}${cnt('fmt') ? ` · ${cnt('fmt')} format salah` : ''}</div>
+      <div class="tw" style="max-height:260px"><table><thead><tr><th>No. Part</th><th>Nama</th><th>Bin lama</th><th>Bin baru</th><th>Status</th></tr></thead><tbody>${plan.map(x => `<tr><td class="mono">${esc(x.no)}</td><td>${esc(x.pt?.name || '—')}</td><td>${esc(x.pt?.location || '—')}</td><td><b>${esc(x.bin || '—')}</b></td><td><span class="chip ${LBL[x.st][0]}">${LBL[x.st][1]}</span></td></tr>`).join('')}</tbody></table></div>` : '';
+    const g = $('[data-x=go]', m.el); g.disabled = !n; g.textContent = n ? `Simpan ${n} perubahan` : 'Simpan';
+  };
+  $('#bt', m.el).addEventListener('input', draw);
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'c') return m.close();
+    const todo = plan.filter(x => x.st === 'ok'); if (!todo.length) return; b.disabled = true; let n = 0;
+    const ok = await guarded(async () => { for (let i = 0; i < todo.length; i += 10) { await Promise.all(todo.slice(i, i + 10).map(x => db.doc('parts/' + x.pt.id).update({ location: x.bin, updatedAt: nowISO() }))); n = Math.min(todo.length, i + 10); b.textContent = `Menyimpan ${n}/${todo.length}…`; } });
+    if (ok) { m.close(); toast(`${todo.length} lokasi bin diperbarui`); done && done(); } else { b.disabled = false; b.textContent = 'Coba lagi'; }
+  });
+  setTimeout(() => $('#bt', m.el).focus(), 50);
 }
 function bulkParts(ids, done) {
   if (!canWrite) return denied();
