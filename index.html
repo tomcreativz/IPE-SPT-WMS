@@ -580,7 +580,7 @@ function route() {
   main.onclick = e => { const b = e.target.closest('[data-act]'); if (b && current.act) current.act(b.dataset.act, b.dataset.id, b); };
   /* Kotak teks/cari sudah ditangani oleh 'input'. Event 'change' (saat kehilangan fokus) diabaikan agar daftar tidak digambar ulang di antara tekan dan lepas klik, yang membuat klik pertama pada tombol di bawahnya hilang. */
   main.oninput = e => { if (current.input) current.input(e); };
-  main.onchange = e => { const t = e.target; if (t && t.tagName === 'INPUT' && (t.type === 'search' || t.type === 'text')) return; if (current.input) current.input(e); };
+  main.onchange = e => { const t = e.target; if (t && t.tagName === 'INPUT' && (t.type === 'search' || t.type === 'text' || t.type === 'checkbox' || t.type === 'radio')) return; if (current.input) current.input(e); };
   if (current.bind) current.bind();
   refresh();
 }
@@ -912,6 +912,7 @@ async function wipeAll() {
 /* ============ SPARE PART ============ */
 function viewParts() {
   let rows = [];
+  const partsBar = () => { const sel = (F.parts.sel = F.parts.sel || new Set()); const bk = $('#bk'); if (bk) bk.innerHTML = canWrite && sel.size ? (sel.size === 1 ? `<button class="btn primary" data-act="edit">Edit</button>${isFull ? '<button class="btn" data-act="del">Hapus</button>' : ''}` : `<button class="btn primary" data-act="bulk">Ubah Massal (${sel.size})</button><button class="btn primary" data-act="bingrid" title="Isi bin baru untuk tiap part langsung di layar, tanpa Excel">Ubah Bin per Part (${sel.size})</button>${isFull ? `<button class="btn" data-act="delmany">Hapus (${sel.size})</button>` : ''}`) + `<button class="btn${F.parts.only ? ' primary' : ''}" data-act="onlysel" title="${F.parts.only ? 'Kembali menampilkan semua spare part sesuai filter' : 'Sembunyikan baris yang tidak dicentang'}">${F.parts.only ? 'Tampilkan semua' : 'Hanya tampilkan yang terpilih'}</button><button class="btn" data-act="clrsel">Batal pilih (${sel.size})</button>` : ''; };
   return {
     shell: `${ro()}${loadNoteHTML}
     <div class="bar tx1">
@@ -931,8 +932,9 @@ function viewParts() {
     bind() { $('#st').value = F.parts.st; $('#inc').value = F.parts.inc; },
     input(e) {
       const sel = (F.parts.sel = F.parts.sel || new Set());
-      if (e.target.id === 'selall') { for (const x of rows) { if (e.target.checked) sel.add(x.id); else sel.delete(x.id); } this.fill(); return; }
-      if (e.target.dataset.sel) { if (e.target.checked) sel.add(e.target.dataset.sel); else sel.delete(e.target.dataset.sel); this.fill(); return; }
+      /* Centang tidak membangun ulang tabel (lambat bila ribuan part): cukup ubah warna baris, status "pilih semua", dan bar tombol. */
+      if (e.target.id === 'selall') { for (const x of rows) { if (e.target.checked) sel.add(x.id); else sel.delete(x.id); } if (F.parts.only) { this.fill(); return; } document.querySelectorAll('#tbl input[data-sel]').forEach(c => { c.checked = e.target.checked; const tr = c.closest('tr'); if (tr) tr.style.background = c.checked ? '#fff8e1' : ''; }); partsBar(); return; }
+      if (e.target.dataset.sel) { if (e.target.checked) sel.add(e.target.dataset.sel); else sel.delete(e.target.dataset.sel); if (F.parts.only) { this.fill(); return; } const tr = e.target.closest('tr'); if (tr) tr.style.background = e.target.checked ? '#fff8e1' : ''; const sa = $('#selall'); if (sa) sa.checked = !!rows.length && rows.every(x => sel.has(x.id)); partsBar(); return; }
       if (e.target.id === 'q') F.parts.q = e.target.value;
       if (e.target.id === 'cat') F.parts.cat = e.target.value;
       if (e.target.id === 'st') F.parts.st = e.target.value;
@@ -970,7 +972,7 @@ function viewParts() {
       const selP = (F.parts.sel = F.parts.sel || new Set()); if (!selP.size) F.parts.only = false;
       rows = F.parts.only ? S.parts.filter(p => selP.has(p.id)).sort((a, b) => byText(a.partNo, b.partNo)) : S.parts.filter(p => (!q || [p.partNo, p.name, p.model, p.location, p.category].join(' ').toLowerCase().includes(q)) && (!F.parts.cat || p.category === F.parts.cat) && (!F.parts.st || partStatus(p).k === F.parts.st) && (!F.parts.hide || stock(p.id) > 0) && incOk(p, F.parts.inc)).sort((a, b) => byText(a.partNo, b.partNo));
       const sel = (F.parts.sel = F.parts.sel || new Set()); for (const i of [...sel]) if (!S.parts.some(x => x.id === i)) sel.delete(i);
-      const bk = $('#bk'); if (bk) bk.innerHTML = canWrite && sel.size ? (sel.size === 1 ? `<button class="btn primary" data-act="edit">Edit</button>${isFull ? '<button class="btn" data-act="del">Hapus</button>' : ''}` : `<button class="btn primary" data-act="bulk">Ubah Massal (${sel.size})</button><button class="btn primary" data-act="bingrid" title="Isi bin baru untuk tiap part langsung di layar, tanpa Excel">Ubah Bin per Part (${sel.size})</button>${isFull ? `<button class="btn" data-act="delmany">Hapus (${sel.size})</button>` : ''}`) + `<button class="btn${F.parts.only ? ' primary' : ''}" data-act="onlysel" title="${F.parts.only ? 'Kembali menampilkan semua spare part sesuai filter' : 'Sembunyikan baris yang tidak dicentang'}">${F.parts.only ? 'Tampilkan semua' : 'Hanya tampilkan yang terpilih'}</button><button class="btn" data-act="clrsel">Batal pilih (${sel.size})</button>` : '';
+      partsBar();
       $('#tbl').innerHTML = rows.length ? `<table class="pt"><colgroup><col style="width:44px"><col style="width:13%"><col style="width:21%"><col style="width:8%"><col style="width:11%"><col style="width:8%"><col style="width:5%"><col style="width:12%"><col style="width:8%"><col style="width:10%"></colgroup><thead><tr>${canWrite ? `<th style="width:44px"><input type="checkbox" id="selall" ${rows.length && rows.every(x => sel.has(x.id)) ? 'checked' : ''} title="Pilih semua yang tampil" style="width:18px;height:18px"></th>` : '<th></th>'}<th>No. Part</th><th>Nama</th><th>Model</th><th>Lokasi</th><th class="n">Stok</th><th class="n">Min</th><th class="n">Harga</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(p => { const s = partStatus(p); return `<tr ${sel.has(p.id) ? 'style="background:#fff8e1"' : ''}>${canWrite ? `<td><input type="checkbox" data-sel="${p.id}" ${sel.has(p.id) ? 'checked' : ''} style="width:18px;height:18px"></td>` : '<td></td>'}<td class="mono nw"><b>${esc(p.partNo)}</b></td><td class="nm">${esc(p.name)}<div class="mut" style="font-size:12px">${esc(suppMap.get(p.supplierId)?.name || '')}</div></td><td title="${esc(p.model)}">${esc(p.model)}</td><td class="nw">${esc(p.location)}</td><td class="n nw"><b>${fmtN(stock(p.id))}</b> <span class="mut">${esc(p.unit)}</span></td><td class="n">${fmtN(minOf(p))}</td><td class="n nw">${fmtRp(p.price)}</td><td class="nw"><span class="chip ${s.c}">${s.k}</span></td><td class="act nw"><button class="btn sm ghost" data-act="kartu" data-id="${p.id}">Kartu stok</button></td></tr>`; }).join('')}</tbody></table>` : empty(S.parts.length ? 'Tidak ada spare part yang cocok dengan filter.' : (loaded.parts ? 'Belum ada spare part. Klik “+ Spare Part” atau “Impor CSV”.' : 'Memuat…'));
     }
   };
