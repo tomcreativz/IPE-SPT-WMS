@@ -340,12 +340,13 @@ const F = { dash: { year: new Date().getFullYear() }, so: { q: '', per: '', st: 
   kartu: { part: '', from: '', to: '', bin: '' }, cust: { q: '', grp: '' }, supp: { q: '' }, po: { q: '', st: '', sort: '', from: '', to: '', col: {} } };
 
 const IN_TYPES = ['IN', 'RETURN CUSTOMER', 'SALDO AWAL', 'KOREKSI (+)'];
-const OUT_TYPES = ['SOLD CUSTOMER', 'WH03 SERVICE', 'BUNDLING', 'IPE BJM', 'IPE SMD', 'IPE BPP', 'IPE PTK', 'IPE SBY', 'IPE JKT', 'IPE PKY', 'PART DAMAGE', 'PART RETURN', 'FUCHS', 'KOREKSI (-)'];
+const OUT_TYPES = ['SOLD CUSTOMER', 'WH03 SERVICE', 'BUNDLING', 'IPE BJM', 'IPE SMD', 'IPE BPP', 'IPE PTK', 'IPE SBY', 'IPE JKT', 'IPE PKY', 'PART DAMAGE', 'RETURN JCB', 'FUCHS', 'KOREKSI (-)'];
 const EKSP = ['YML', 'MJM', 'TIM SERVICE', 'TIM BC', 'TIM HO', 'TIM WH', 'DIJEMPUT', 'DIANTAR', 'DHL', 'FEDEX', 'J&T EXPRESS', 'J&T CARGO', 'JNE', 'TIKI', 'POS', 'LION PARCEL', 'DUTA CARGO', 'PANDU', 'PSM', 'PSSR', 'TRAVEL'];
 const CATS = ['Filter', 'Engine', 'Hidrolik', 'Transmisi', 'Undercarriage', 'Kelistrikan', 'Ground Engaging Tools', 'Seal & Gasket', 'Pelumas', 'Lain-lain'];
 
 function reindex() {
   stockMap = new Map();
+  for (const m of S.movements) if (m.dir === 'out' && m.kind === 'PART RETURN') m.kind = 'RETURN JCB';   /* nama lama di data tersimpan */
   for (const m of S.movements) stockMap.set(m.partId, (stockMap.get(m.partId) || 0) + (m.dir === 'in' ? m.qty : -m.qty));
   partMap = new Map(S.parts.map(p => [p.id, p]));
   custMap = new Map(S.customers.map(p => [p.id, p]));
@@ -1406,7 +1407,7 @@ function docPre(dir, kind, party) {
 }
 const SOLD_PRE = () => docPre('out', 'SOLD CUSTOMER');
 const isPreOnly = v => { v = String(v || '').trim(); return !v || /^(SPT-(EP|PP)\d\d\/\d\d|IT-|GI-|GR-|R-)$/i.test(v); };   /* hanya awalan, belum ada nomor */
-const OUT_FORM_TYPES = OUT_TYPES.filter(k => k !== 'PART RETURN');   /* PART RETURN pasti barang masuk (RETURN CUSTOMER) */
+const OUT_FORM_TYPES = OUT_TYPES;   /* barang keluar berjenis lama "PART RETURN" kini bernama "RETURN JCB" */
 function nextDocNo(prefix) {
   const pre = `${prefix}-${today().replace(/-/g, '').slice(2, 6)}-`;
   let mx = 0; for (const m of S.movements) if ((m.docNo || '').startsWith(pre)) mx = Math.max(mx, parseInt(m.docNo.slice(pre.length), 10) || 0);
@@ -1686,6 +1687,7 @@ const IPE_RE = /^(IPE|IPT)\s*(BJM|SMD|BPP|PTK|SBY|JKT|PKY|SGP)$/;
 function kindOfRow(dir, ket, ft) {
   const k = String(ket || '').toUpperCase().trim(); ft = String(ft || '').toUpperCase().trim();
   if (ft === 'SMD') ft = 'IPE SMD';
+  if (dir === 'out' && ft === 'PART RETURN') ft = 'RETURN JCB';
   if (dir === 'in') {
     if (ft === 'PART RETURN') return 'RETURN CUSTOMER';
     if (ft === 'IN') return 'IN';
@@ -1695,12 +1697,12 @@ function kindOfRow(dir, ket, ft) {
   if (ft && OUT_TYPES.includes(ft)) return ft;
   const m = k.match(IPE_RE); if (m && m[2] !== 'SGP') return 'IPE ' + m[2];
   if (/^WH03/.test(k)) return 'WH03 SERVICE';
-  if (/PART RETUR/.test(k)) return 'PART RETURN';
+  if (/PART RETUR|RETURN JCB/.test(k)) return 'RETURN JCB';
   if (/WH05|RUSAK|DAMAGE/.test(k)) return 'PART DAMAGE';
   if (k === 'FUCHS') return 'FUCHS';
   return 'SOLD CUSTOMER';
 }
-const isInternalParty = k => /^(IPE|IPT)\s/i.test(k) || /^(WH0|FUCHS|PART RET|SMD$)/i.test(k);
+const isInternalParty = k => /^(IPE|IPT)\s/i.test(k) || /^(WH0|FUCHS|PART RET|RETURN JCB|SMD$)/i.test(k);
 function kMonths(K) {
   const months = new Map(); for (const t of K.trx) { const ym = t.date.slice(0, 7); const m = months.get(ym) || { i: 0, o: 0, n: 0 }; if (t.dir === 'in') m.i += t.qty; else m.o += t.qty; m.n++; months.set(ym, m); }
   let run = K.awalTotal; return [...months.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([ym, m]) => { run += m.i - m.o; return { ym, ...m, akhir: run }; });
