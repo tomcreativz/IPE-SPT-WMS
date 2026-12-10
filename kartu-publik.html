@@ -5,24 +5,45 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kartu Stok — WMS Gudang Spare Part</title>
 <link rel="icon" href="icon-192.png">
+<script src="lib/jspdf.umd.min.js"></script>
 <style>
-:root{--ink:#16181d;--mut:#6b7280;--line:#e5e7eb;--bg:#f4f5f7;--card:#fff;--y:#f5b400;--ok:#15803d;--bad:#b91c1c}
-*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;color:var(--ink);background:var(--bg)}
-button,input{font:inherit;color:inherit}
-.top{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:12px}.top img{width:34px;height:34px}.top h1{margin:0;font-size:18px}.top .sp{flex:1}
-.btn{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:8px 13px;cursor:pointer;font-weight:600;font-size:13px;white-space:nowrap;text-align:center;line-height:1.25;text-decoration:none;color:var(--ink);display:inline-block}
-.btn:hover{background:#f9fafb}.btn.primary{background:var(--y);border-color:var(--y)}.btn.primary:hover{background:#e5a800}
-main{padding:16px 20px;max-width:1100px;margin:0 auto}
-.bar{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
-.bar form{display:flex;gap:8px;flex-wrap:wrap}.bar input{flex:1 1 260px;max-width:420px;padding:9px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff}.bar input:focus{outline:2px solid var(--y);border-color:var(--y)}
-.hint{color:var(--mut);font-size:12.5px;margin-top:8px}
-.res{margin-top:10px;display:grid;gap:6px}.res button{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:#fafafa}
-.res button:hover,.res button:focus-visible{border-color:var(--y);background:#fffbeb}.res b{font-family:ui-monospace,Menlo,Consolas,monospace}.res span{color:var(--mut);font-size:12.5px}.res em{font-style:normal;font-weight:700;white-space:nowrap}
-.acts{display:flex;justify-content:flex-end;margin-bottom:12px}
-.err{color:var(--bad);margin-top:8px}.empty{padding:36px 16px;text-align:center;color:var(--mut)}
-.mut{color:var(--mut)}.in{color:var(--ok);font-weight:600}.out{color:var(--bad);font-weight:600}
-footer{text-align:center;color:var(--mut);font-size:12px;padding:6px 16px 24px}footer a{color:#1d4ed8;text-decoration:none}
+:root{--ink:#16181d;--ink2:#2a2d35;--mut:#6b7280;--line:#e5e7eb;--bg:#f4f5f7;--card:#fff;--y:#f5b400;--y2:#ffd45c;--ok:#15803d;--okbg:#dcfce7;--warn:#b45309;--warnbg:#fef3c7;--bad:#b91c1c;--badbg:#fee2e2;--info:#1d4ed8;--infobg:#dbeafe;--r:10px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-family:Inter,system-ui,sans-serif;font-size:14px;color:var(--ink);background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.bar .grow{flex:1}
+.bar.tx1{gap:8px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.bar.tx1 input[type=search]{flex:0 1 180px;min-width:130px}
+.bar.tx1 select{flex:0 0 auto;max-width:100%}
+.bar.tx2{gap:8px;margin-bottom:10px}
+.bar.tx2 .acts{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+.bar .vsep{width:1px;align-self:stretch;background:#e5e7eb;margin:2px 2px}
+@media(max-width:600px){.bar.tx1 input[type=search]{max-width:none;flex-basis:100%}.rng{flex:1 1 100%;justify-content:space-between}.bgrp{flex-wrap:wrap}.bgrp .btn{flex:1 1 auto}}
+.bar input,.bar select{padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;background:#fff;min-width:0}
+.bar input[type=search]{min-width:220px}
+.btn{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:8px 13px;cursor:pointer;font-weight:600;font-size:13px;white-space:nowrap;text-align:center;line-height:1.25}
+.btn:hover{background:#f3f4f6}
+.btn.primary{background:var(--y);border-color:var(--y);color:var(--ink)}
+.btn.primary:hover{background:#e5a800}
+.btn.danger{background:#dc2626;border-color:#dc2626;color:#fff}
+.btn.sm{padding:4px 9px;font-size:12px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--info)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.tw{background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:auto;max-height:calc(100vh - 190px)}
+.modal .tw{max-height:58vh}
+table{width:100%;border-collapse:collapse}
+table.stk1 th:first-child,table.stk1 td:first-child{position:sticky;left:0;background:#fff;box-shadow:1px 0 0 #d9dde3;white-space:nowrap}table.stk1 th:first-child{background:#fafafa;z-index:4}table.stk1 td:first-child{z-index:1}table.stk1 tr:hover td:first-child{background:#f7f8fa}
+th{background:#fafafa;text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--mut);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;z-index:2;box-shadow:inset 0 -1px 0 #d9dde3}
+td{padding:10px 12px;border-bottom:1px solid #f0f1f3;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+th,td{border-right:1px solid #e2e5ea}th:last-child,td:last-child{border-right:0}td{border-bottom-color:#e8eaee}
+tbody tr:hover{background:#fcfcfd}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+th.q3,td.q3{width:1px;white-space:nowrap;padding-left:6px;padding-right:6px}
+td.act{white-space:nowrap;text-align:right}
 .kc{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.05)}
 .kc-head{display:flex;border-bottom:3px solid #d9d6cf}.kc-info{flex:1;padding:18px 22px 14px}.kc-info h3{margin:0;font-size:19px;letter-spacing:2px;text-decoration:underline;text-underline-offset:4px;font-family:ui-monospace,Menlo,Consolas,monospace}.kc-info .sub{color:#555;margin:6px 0 12px}
 .kc-info table{width:auto}.kc-info td{padding:2px 14px 2px 0;border:0;font-size:15px;color:#444}.kc-info td.v{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#111;font-size:15px}
@@ -39,63 +60,256 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:6px 16px 24px}f
   table.kt td.n{font-size:12px}
   table.kt th:nth-child(1){width:19%}table.kt th:nth-child(2){width:25%}table.kt th:nth-child(3){width:21%}table.kt th:nth-child(4),table.kt th:nth-child(5){width:10.5%}table.kt th:nth-child(6){width:14%}
 }
-@media(max-width:600px){.top{padding:10px 12px}main{padding:10px}.bar input{max-width:none;flex-basis:100%}}
-@media print{.top,.bar,.acts,footer{display:none!important}body{background:#fff}main{padding:0}.kc{box-shadow:none}.kc-tw{max-height:none;overflow:visible}table.kt th{position:static;-webkit-print-color-adjust:exact;print-color-adjust:exact}.kc-sum,.kc-logo{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.mut{color:var(--mut)}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+.chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600}
+.chip.ok{background:var(--okbg);color:var(--ok)}.chip.warn{background:var(--warnbg);color:var(--warn)}.chip.bad{background:var(--badbg);color:var(--bad)}.chip.info{background:var(--infobg);color:var(--info)}.chip.gray{background:#eceef1;color:#4b5563}
+.empty{padding:36px 16px;text-align:center;color:var(--mut)}
+.in{color:var(--ok);font-weight:600}.out{color:var(--bad);font-weight:600}
+.ov{position:fixed;inset:0;background:rgba(15,17,22,.5);display:flex;align-items:flex-start;justify-content:center;padding:4vh 14px;overflow:auto;z-index:50}
+.modal{background:#fff;border-radius:12px;padding:20px;width:100%;max-width:560px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.modal.wide{max-width:860px}
+.modal h3{margin:0 0 14px;font-size:17px}
+.modal .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}.modal .actions .btn{white-space:normal;min-height:36px}
+.f input:focus,.f select:focus,.f textarea:focus,.bar input:focus,.bar select:focus{outline:2px solid var(--y2);border-color:var(--y)}
+.err{color:var(--bad);font-size:12.5px;margin-top:10px;min-height:16px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:99;align-items:center}
+#toast div{background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.mn{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff}.mn-h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.mn-h span:nth-child(2){color:var(--mut);font-size:13px;flex:1;min-width:140px}.mn-b{font-size:13px;margin:8px 0}
+.mn-f{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#f3f4f6;border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px}.mn-f.lk{background:#fff8e1;border:1px solid #f5d37a}.mn-f button{flex:none}.mn-a{margin-top:6px}
+@media(max-width:720px){.mn-f{flex-direction:column;align-items:stretch}}
+.mn-g{border:1px solid #f5d37a;background:#fffdf3;border-radius:12px;padding:12px 14px;margin-bottom:12px}.mn-g .mn-f{background:#fff}
+body{min-height:100vh}
+.top{display:flex;align-items:center;gap:12px;padding:12px 24px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}.top img{width:34px;height:34px}.top h1{font-size:18px;margin:0;font-weight:700}.top .sp{flex:1}.top .dt{font-size:12.5px;font-weight:600}
+main{padding:18px 24px;max-width:1280px;margin:0 auto}
+.bar.tx1 #kbin{flex:0 1 190px;min-width:140px}
+.acts{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ov{z-index:60}
+@media(max-width:720px){.top{padding:10px 12px}main{padding:10px}.top .dt{display:none}.bar.tx1 input,.bar.tx1 input[type=search]{flex:1 1 100%;max-width:none!important}}
+@media print{.top,.bar,.acts,#toast{display:none!important}body{background:#fff}main{padding:0}}
 </style>
 </head>
 <body>
-<div class="top"><img src="icon-192.png" alt=""><h1>Kartu Stok</h1><span class="sp"></span><a class="btn" href="index.html">Masuk</a></div>
+<div class="top"><img src="icon-192.png" alt=""><h1>Kartu Stok</h1><span class="sp"></span><span class="dt" id="dt"></span><a class="btn" href="index.html" style="text-decoration:none;color:inherit">Masuk</a></div>
 <main>
-  <div class="bar">
-    <form id="f" autocomplete="off"><input id="q" type="search" placeholder="Ketik no. part / nama spare part…" aria-label="Cari spare part" autofocus><button class="btn primary" type="submit">Cari</button></form>
-    <div class="hint" id="hint">Ketik minimal 3 huruf atau angka. Halaman ini hanya untuk melihat, tidak perlu login.</div>
-    <div class="res" id="res"></div><div class="err" id="err"></div>
+  <div class="bar tx1">
+    <input id="kp" type="search" list="plist" autocomplete="off" placeholder="Ketik no. part / nama spare part…" style="flex:1 1 260px;max-width:380px">
+    <input id="kbin" list="kbinlist" autocomplete="off" placeholder="Semua bin — ketik bin…" title="Ketik lokasi bin lalu pilih dari saran; pilihan part hanya yang stoknya di atas 0">
+    <button class="btn" id="breset" title="Kosongkan bin dan no. part">Reset</button>
+    <datalist id="plist"></datalist><datalist id="kplist"></datalist><datalist id="kbinlist"></datalist>
   </div>
-  <div class="acts" id="acts" hidden><button class="btn primary" onclick="window.print()">🖨 Print PDF</button></div>
+  <div class="bar tx2"><span class="acts"><button class="btn" id="bminus" title="Cari part yang saldonya pernah minus">⚠ Cek Stok Minus</button><button class="btn" id="bcsv">Export CSV</button><button class="btn primary" id="bpdf">🖨 Print PDF</button></span></div>
+  <div class="err" id="err" style="margin:0 0 8px"></div>
   <div id="kc"></div>
 </main>
-<footer>Data stok sesuai sistem WMS. <a href="index.html">Masuk ke aplikasi WMS →</a></footer>
+<div id="toast"></div>
 <script src="config.js"></script>
 <script src="lib/supabase.js"></script>
 <script>
-const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtN = n => Number(n || 0).toLocaleString('id-ID'), fmtD = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : (d || ''); };
-const KC_LOGO = '<div class="kc-logo"><div class="w"><span>MITRA</span><i></i><span class="y">IPE</span></div><small>PT. INDONESIA PRIMA EQUIPMENT</small></div>';
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtN = n => new Intl.NumberFormat('id-ID').format(n || 0);
+const fmtD = iso => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const byText = (a, b) => String(a || '').localeCompare(String(b || ''), 'id');
+function toast(msg, type) {
+  const w = $('#toast'), d = document.createElement('div');
+  d.textContent = msg; if (type === 'err') d.className = 'err'; w.appendChild(d);
+  setTimeout(() => d.remove(), type === 'err' ? 6000 : 2800);
+}
+function modal(html, { wide, onClose } = {}) {
+  const ov = document.createElement('div'); ov.className = 'ov';
+  ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(ov);
+  const close = () => { ov.remove(); document.removeEventListener('keydown', esc_); onClose && onClose(); };
+  const esc_ = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', esc_);
+  /* Jendela berisi isian (form) tidak tertutup oleh klik di luar, supaya data yang sedang diketik tidak hilang. Tutup lewat tombol Batal/× atau Esc. */
+  ov.addEventListener('mousedown', e => { if (e.target === ov && !ov.querySelector('input:not([type=checkbox]):not([type=radio]), textarea, select')) close(); });
+  return { el: ov.firstElementChild, close };
+}
+
+function toCSV(rows) {
+  return '﻿sep=;\r\n' + rows.map(r => r.map(v => { v = v == null ? '' : String(v); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';')).join('\r\n');
+}
+async function saveFile(filename, data) {
+  try {
+    const blob = data instanceof Blob ? data : new Blob([data], { type: /\.csv$/.test(filename) ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000); toast('File diunduh: ' + filename);
+  } catch (e) { toast('Gagal mengunduh file', 'err'); }
+}
+
+function printPDF(doc, filename) {
+  let url; try { url = URL.createObjectURL(doc.output('blob')); } catch (e) { toast('Gagal menyiapkan PDF', 'err'); return; }
+  let done = false;
+  const fallback = () => { if (done) return; done = true; if (!window.open(url, '_blank')) { saveFile(filename, doc.output('blob')); toast('Dialog print tidak bisa dibuka; PDF diunduh, silakan cetak dari file.', 'err'); } };
+  try {
+    const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; fr.src = url;
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); done = true; } catch (e2) { fallback(); } setTimeout(() => { fr.remove(); URL.revokeObjectURL(url); }, 60000); };
+    document.body.appendChild(fr);
+  } catch (e3) { fallback(); }
+}
+function exportCSV(name, rows) { saveFile(`${name}-${today()}.csv`, toCSV(rows)); }
+
+const pdfSafe = s => String(s ?? '').replace(/[—–]/g, '-').replace(/[^\x20-\x7e -ÿ]/g, '');
+function kartuPDF(p, rows) {
+  const J = window.jspdf && window.jspdf.jsPDF; if (!J) { toast('Pustaka PDF belum termuat, coba lagi sebentar', 'err'); return; }
+  const doc = new J({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  const M = 6, G = 4, PW = (210 - 2 * M - G) / 2, PH = (297 - 2 * M - G) / 2, PER = 26, RH = 3.9, HH = 31;
+  const cw = [16, 33, 22, 8, 8, 10], NAVY = [27, 42, 74], BAND = [247, 245, 241];
+  const fit = (t, w) => { t = pdfSafe(String(t == null ? '' : t)); if (doc.getTextWidth(t) <= w) return t; while (t.length > 1 && doc.getTextWidth(t + '…') > w) t = t.slice(0, -1); return t + '…'; };
+  const pages = Math.max(1, Math.ceil(rows.length / (PER * 4)));
+  const panel = (x, y, chunk) => {
+    // header
+    doc.setTextColor(20).setFont('helvetica', 'bold').setFontSize(7.5).text('KARTU STOCK', x + 3, y + 5); const w = doc.getTextWidth('KARTU STOCK'); doc.setLineWidth(0.25).setDrawColor(20).line(x + 3, y + 5.7, x + 3 + w, y + 5.7);
+    doc.setFont('helvetica', 'normal').setFontSize(5.5).setTextColor(70).text('WH IPE Sampit', x + 3, y + 9);
+    const info = [['Part Number :', p.partNo], ['Description :', p.name], ['Bin Location :', p.location || ''], ['Supersession :', p.supersession || '']], iw = PW - 27 - 6;
+    info.forEach((r, k) => { const yy = y + 11.5 + k * 4.6; if (k % 2) { doc.setFillColor(...BAND); doc.rect(x + 3, yy - 3.2, iw, 4.6, 'F'); } doc.setFont('helvetica', 'normal').setFontSize(4.6).setTextColor(90).text(r[0], x + 5, yy); doc.setFont('courier', 'bold').setFontSize(4.8).setTextColor(20).text(fit(r[1], iw - 22), x + 3 + 20, yy); });
+    const lx = x + PW - 27; doc.setDrawColor(215).setLineWidth(0.2).line(lx, y + 1, lx, y + HH - 2);
+    doc.setFont('helvetica', 'bold').setFontSize(8).setTextColor(...NAVY).text('MITRA', lx + 2.5, y + 14); const mw = doc.getTextWidth('MITRA ');
+    doc.setFillColor(20, 20, 20).circle(lx + 2.5 + mw + 0.8, y + 12.5, 0.9, 'F'); doc.setTextColor(245, 190, 0).text('IPE', lx + 2.5 + mw + 2.6, y + 14);
+    doc.setFont('helvetica', 'bold').setFontSize(2.9).setTextColor(60).text('PT. INDONESIA PRIMA', lx + 2.5, y + 17.2).text('EQUIPMENT', lx + 2.5, y + 19.6);
+    // table header
+    const ty = y + HH; doc.setFillColor(...NAVY).rect(x + 3, ty, PW - 6, 5, 'F');
+    const heads = ['DATE', 'KETERANGAN', 'REMARK', 'IN', 'OUT', 'STOCK']; let cx = x + 3;
+    const xs = cw.map((c, k) => { const s = cx; cx += c * ((PW - 6) / 97); return s; }), wsc = (PW - 6) / 97;
+    doc.setFont('helvetica', 'bold').setFontSize(4.6).setTextColor(255);
+    heads.forEach((t, k) => { if (k >= 3) doc.text(t, xs[k] + cw[k] * wsc - 1.2, ty + 3.3, { align: 'right' }); else doc.text(t, xs[k] + 1.2, ty + 3.3); });
+    chunk.forEach((r, i) => {
+      const yy = ty + 5 + i * RH; if (i % 2) { doc.setFillColor(...BAND); doc.rect(x + 3, yy, PW - 6, RH, 'F'); }
+      const by = yy + 2.7;
+      doc.setFont('courier', 'normal').setFontSize(4.4).setTextColor(90).text(fmtD(r.date), xs[0] + 1.2, by);
+      doc.setFont('helvetica', 'normal').setFontSize(4.6).setTextColor(20).text(fit(r.ket, cw[1] * wsc - 2), xs[1] + 1.2, by);
+      doc.setFont('courier', 'normal').setFontSize(4.2).setTextColor(100).text(fit(r.remark, cw[2] * wsc - 2), xs[2] + 1.2, by);
+      doc.setFont('helvetica', 'bold').setFontSize(4.6);
+      if (r.i) doc.setTextColor(21, 128, 61).text(fmtN(r.i), xs[3] + cw[3] * wsc - 1.2, by, { align: 'right' }); else doc.setTextColor(190).text('-', xs[3] + cw[3] * wsc - 1.2, by, { align: 'right' });
+      if (r.o) doc.setTextColor(185, 28, 28).text(fmtN(r.o), xs[4] + cw[4] * wsc - 1.2, by, { align: 'right' }); else doc.setTextColor(190).text('-', xs[4] + cw[4] * wsc - 1.2, by, { align: 'right' });
+      doc.setTextColor(...NAVY).text(fmtN(r.bal), xs[5] + cw[5] * wsc - 1.2, by, { align: 'right' });
+    });
+    const bot = ty + 5 + Math.max(chunk.length, 1) * RH;
+    doc.setDrawColor(205).setLineWidth(0.12);
+    for (let k = 1; k < 6; k++) doc.line(xs[k], ty + 5, xs[k], bot);
+    for (let k = 0; k <= Math.max(chunk.length, 1); k++) doc.line(x + 3, ty + 5 + k * RH, x + PW - 3, ty + 5 + k * RH);   // garis antar baris
+    doc.line(x + 3, ty + 5, x + 3, bot); doc.line(x + PW - 3, ty + 5, x + PW - 3, bot);
+    doc.setDrawColor(95, 110, 145).setLineWidth(0.12); for (let k = 1; k < 6; k++) doc.line(xs[k], ty + 0.8, xs[k], ty + 4.2);
+    doc.setDrawColor(225).setLineWidth(0.15).line(x + 3, ty + 5 + Math.max(chunk.length, 1) * RH, x + PW - 3, ty + 5 + Math.max(chunk.length, 1) * RH);
+  };
+  for (let pg = 0; pg < pages; pg++) {
+    if (pg) doc.addPage();
+    for (let q = 0; q < 4; q++) {
+      const chunk = rows.slice(pg * PER * 4 + q * PER, pg * PER * 4 + (q + 1) * PER);
+      if (!chunk.length && (q > 0 || rows.length)) break;
+      panel(M + (q % 2) * (PW + G), M + Math.floor(q / 2) * (PH + G), chunk);
+    }
+    doc.setFont('helvetica', 'normal').setFontSize(4.5).setTextColor(150).text(`${pdfSafe(p.partNo)} · dicetak ${fmtD(today())} · hal ${pg + 1}/${pages}`, 105, 293, { align: 'center' });
+  }
+  printPDF(doc, `kartu-stok-${p.partNo.replace(/[\\/:*?"<>|]/g, '-')}.pdf`);
+  return doc;
+}
+
+
+
+/* ===== data: hanya lewat fungsi baca-saja di Supabase (lihat supabase-kartu-publik.sql) ===== */
 const cfg = window.WMS_CONFIG || {};
-if (!cfg.SUPABASE_URL || !window.supabase) { $('#err').textContent = 'Konfigurasi belum lengkap (config.js).'; }
 const sb = (cfg.SUPABASE_URL && window.supabase) ? window.supabase.createClient(String(cfg.SUPABASE_URL).trim(), cfg.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
-let seq = 0, timer = null;
-const rpcErr = e => /could not find the function|PGRST202|404/i.test((e && (e.message || e.code)) || '') ? 'Fitur kartu stok publik belum diaktifkan di server (jalankan supabase-kartu-publik.sql).' : 'Gagal mengambil data. Periksa koneksi internet lalu coba lagi.';
-async function cari(q, auto) {
-  const my = ++seq, res = $('#res'), err = $('#err'); err.textContent = ''; q = (q || '').trim();
-  if (q.length < 3) { res.innerHTML = ''; $('#hint').hidden = false; return; }
-  if (!sb) return; $('#hint').hidden = true;
-  const { data, error } = await sb.rpc('kartu_publik_cari', { p_q: q }); if (my !== seq) return;
-  if (error) { res.innerHTML = ''; err.textContent = rpcErr(error); return; }
-  if (!data.length) { res.innerHTML = '<div class="empty">Spare part tidak ditemukan.</div>'; return; }
-  if ((auto && data.length === 1) || data[0].part_no.toUpperCase() === q.toUpperCase()) { res.innerHTML = ''; buka(data[0]); return; }
-  res.innerHTML = data.map((p, i) => `<button data-i="${i}"><div><b>${esc(p.part_no)}</b><br><span>${esc(p.nama)}${p.bin ? ' · Bin ' + esc(p.bin) : ''}</span></div><em>${fmtN(p.stok)} ${esc(p.satuan)}</em></button>`).join('');
-  res.querySelectorAll('button').forEach(b => b.onclick = () => { res.innerHTML = ''; buka(data[+b.dataset.i]); });
+const rpcErr = e => /could not find the function|PGRST202|404/i.test((e && (e.message || e.code)) || '') ? 'Fitur kartu stok publik belum diaktifkan di server (jalankan supabase-kartu-publik.sql di Supabase SQL Editor).' : 'Gagal mengambil data. Periksa koneksi internet lalu coba lagi.';
+const F = { part: '', bin: '' };
+let P = [], pmap = new Map(), cur = null, tok = 0; const cache = new Map();
+const isOpening = r => /saldo awal/i.test(r.keterangan || '');
+const partLabel = p => `${p.partNo} — ${p.name}`;
+function partFromText(t) {
+  t = (t || '').trim(); if (!t) return null; const u = t.toUpperCase();
+  return P.find(p => partLabel(p) === t) || pmap.get(u) || null;
 }
-async function buka(p) {
-  const kc = $('#kc'), err = $('#err'); err.textContent = ''; $('#acts').hidden = true; kc.innerHTML = '<div class="kc"><div class="empty">Memuat kartu stok…</div></div>';
-  try { history.replaceState(null, '', '?part=' + encodeURIComponent(p.part_no)); } catch (e) { }
-  const { data, error } = await sb.rpc('kartu_publik', { p_part_no: p.part_no });
-  if (error) { kc.innerHTML = ''; err.textContent = rpcErr(error); return; }
-  const isOpen = r => /saldo awal|stock awal|stok awal/i.test(r.keterangan || '');
-  const rows = data.map(r => isOpen(r) ? { date: r.tanggal, ket: 'STOCK AWAL', remark: '', i: 0, o: 0, bal: Number(r.saldo), open: true, awal: Number(r.masuk) - Number(r.keluar) } : { date: r.tanggal, ket: r.keterangan, remark: r.no_dokumen || '', i: Number(r.masuk), o: Number(r.keluar), bal: Number(r.saldo) });
-  const awal = rows.reduce((s, r) => s + (r.open ? r.awal : 0), 0), tin = rows.reduce((s, r) => s + r.i, 0), tout = rows.reduce((s, r) => s + r.o, 0), z = '<span class="z">—</span>';
-  kc.innerHTML = `<div class="kc">
+const stk = p => p.stok;
+function binMap() { const m = new Map(); for (const x of P) if (stk(x) > 0) { const k = (x.location || '').trim().toUpperCase() || '__none'; m.set(k, (m.get(k) || 0) + 1); } return m; }
+function binParts() { const b = F.bin; if (!b) return []; return P.filter(x => stk(x) > 0 && ((x.location || '').trim().toUpperCase() || '__none') === b).sort((a, c) => byText(a.partNo, c.partNo)); }
+function binUI(setVal) {
+  const m = binMap(), lab = k => k === '__none' ? '(tanpa bin)' : k, sel = $('#kbin');
+  $('#kbinlist').innerHTML = [...m.entries()].sort((a, b) => byText(a[0] === '__none' ? '~' : a[0], b[0] === '__none' ? '~' : b[0])).map(([k, n]) => `<option value="${esc(lab(k))}">${n} part berstok</option>`).join('');
+  if (!m.has(F.bin)) F.bin = '';
+  if (setVal) sel.value = F.bin ? lab(F.bin) : '';
+  const kp = $('#kp'); kp.setAttribute('list', F.bin ? 'kplist' : 'plist');
+  $('#kplist').innerHTML = binParts().map(x => `<option value="${esc(partLabel(x))}"></option>`).join('');
+}
+async function load(p) {
+  if (cache.has(p.partNo)) return cache.get(p.partNo);
+  const { data, error } = await sb.rpc('kartu_publik', { p_part_no: p.partNo }); if (error) throw error;
+  cache.set(p.partNo, data); return data;
+}
+/* baris kartu: sama dengan aplikasi (Keterangan = nama customer/supplier, atau jenis FORM/TO bila tidak ada) */
+function kartuRows(data) {
+  return data.map(r => isOpening(r) ? { date: r.tanggal, ket: 'STOCK AWAL', remark: '', i: 0, o: 0, bal: Number(r.saldo), open: true, net: Number(r.masuk) - Number(r.keluar) }
+    : { date: r.tanggal, ket: r.pihak || r.keterangan || '', remark: r.no_dokumen || '', i: Number(r.masuk), o: Number(r.keluar), bal: Number(r.saldo) });
+}
+function kartuSummary(rows) {
+  const awal = rows.reduce((s, r) => s + (r.open ? r.net : 0), 0), tin = rows.reduce((s, r) => s + r.i, 0), tout = rows.reduce((s, r) => s + r.o, 0);
+  return { awal, tin, tout, akhir: awal + tin - tout };
+}
+const KC_LOGO = '<div class="kc-logo"><div class="w"><span>MITRA</span><i></i><span class="y">IPE</span></div><small>PT. INDONESIA PRIMA EQUIPMENT</small></div>';
+async function fill() {
+  const box = $('#kc'), my = ++tok; $('#err').textContent = '';
+  const p = F.part ? pmap.get(F.part) : null; cur = null;
+  try { history.replaceState(null, '', p ? '?part=' + encodeURIComponent(p.partNo) : location.pathname); } catch (e) { }
+  if (!p) {
+    const bp = binParts();
+    box.innerHTML = F.bin ? `<div class="card"><h3 style="margin:0 0 8px">Bin ${esc(F.bin === '__none' ? '(tanpa bin)' : F.bin)} · ${bp.length} part berstok</h3><div class="tw"><table><thead><tr><th>No. Part</th><th>Nama</th><th class="n">Stok</th><th></th></tr></thead><tbody>${bp.map(x => `<tr><td class="mono"><b>${esc(x.partNo)}</b></td><td>${esc(x.name)}</td><td class="n">${fmtN(stk(x))}</td><td class="act"><button class="btn sm" data-kpick="${esc(x.partNo)}">Lihat kartu</button></td></tr>`).join('')}</tbody></table></div></div>` : `<div class="card"><div class="empty">${P.length ? 'Pilih spare part (atau pilih bin dulu) untuk menampilkan kartu stoknya.' : 'Belum ada spare part.'}</div></div>`;
+    return;
+  }
+  box.innerHTML = '<div class="card"><div class="empty">Memuat kartu stok…</div></div>';
+  let data; try { data = await load(p); } catch (e) { if (my === tok) { box.innerHTML = ''; $('#err').textContent = rpcErr(e); } return; }
+  if (my !== tok) return;
+  const rows = kartuRows(data), sm = kartuSummary(rows), z = '<span class="z">—</span>'; cur = { p, rows };
+  box.innerHTML = `<div class="kc">
     <div class="kc-head"><div class="kc-info"><h3>KARTU STOCK</h3><div class="sub">WH IPE Sampit</div>
-      <table><tr><td>Part Number :</td><td class="v">${esc(p.part_no)}</td></tr><tr><td>Description :</td><td class="v">${esc(p.nama)}</td></tr><tr><td>Bin Location:</td><td class="v">${esc(p.bin || '')}</td></tr><tr><td>Supersession:</td><td class="v">${esc(p.supersession || '')}</td></tr></table></div>${KC_LOGO}</div>
-    <div class="kc-sum"><div><small>Stock Awal</small><b>${fmtN(awal)}</b></div><div><small>Total Masuk</small><b class="in">${fmtN(tin)}</b></div><div><small>Total Keluar</small><b class="out">${fmtN(tout)}</b></div><div><small>Stock Akhir</small><b class="fin">${fmtN(awal + tin - tout)}</b></div></div>
+      <table><tr><td>Part Number :</td><td class="v">${esc(p.partNo)}</td></tr><tr><td>Description :</td><td class="v">${esc(p.name)}</td></tr><tr><td>Bin Location:</td><td class="v">${esc(p.location || '')}</td></tr><tr><td>Supersession:</td><td class="v">${esc(p.supersession || '')}</td></tr></table></div>${KC_LOGO}</div>
+    <div class="kc-sum"><div><small>Stock Awal</small><b>${fmtN(sm.awal)}</b></div><div><small>Total Masuk</small><b class="in">${fmtN(sm.tin)}</b></div><div><small>Total Keluar</small><b class="out">${fmtN(sm.tout)}</b></div><div><small>Stock Akhir</small><b class="fin">${fmtN(sm.akhir)}</b></div></div>
     <div class="kc-tw">${rows.length ? `<table class="kt"><thead><tr><th>Date</th><th>Keterangan</th><th>Remark</th><th class="n">In</th><th class="n">Out</th><th class="n">Stock</th></tr></thead><tbody>${rows.map(r => `<tr><td class="d">${fmtD(r.date)}</td><td>${esc(r.ket)}</td><td class="rm">${esc(r.remark)}</td><td class="n in">${r.i ? fmtN(r.i) : z}</td><td class="n out">${r.o ? fmtN(r.o) : z}</td><td class="n s">${fmtN(r.bal)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Belum ada transaksi untuk part ini.</div>'}</div></div>`;
-  $('#acts').hidden = false;
-  window.scrollTo({ top: kc.offsetTop - 70, behavior: 'smooth' });
 }
-$('#f').onsubmit = e => { e.preventDefault(); cari($('#q').value, true); };
-$('#q').oninput = () => { clearTimeout(timer); timer = setTimeout(() => cari($('#q').value, false), 350); };
-const init = new URLSearchParams(location.search).get('part'); if (init) { $('#q').value = init; cari(init, true); }
+function pick(partNo, focus) { const p = pmap.get(String(partNo).toUpperCase()); if (!p) return; F.part = p.partNo.toUpperCase(); $('#kp').value = partLabel(p); fill(); }
+
+/* ===== Cek Stok Minus (hanya baca) ===== */
+async function minusModal() {
+  const m = modal(`<h3>Cek Stok Minus</h3><p class="mut" style="margin:0 0 10px;font-size:13px">Part yang saldo kartu stoknya pernah di bawah nol. Penyebab paling umum: tanggal salah ketik (misalnya 11/10 tertukar jadi 10/11), sehingga barang keluar tercatat lebih dulu dari barang masuk. Perbaikan tanggal hanya bisa dilakukan setelah login.</p>
+  <div id="msum" style="font-size:13px;margin:6px 0 10px">Memuat…</div><div id="mbody" style="max-height:52vh;overflow:auto"></div><div class="actions"><button class="btn" data-x="c">Tutup</button></div>`, { wide: true });
+  m.el.addEventListener('click', e => { if (e.target.closest('[data-x=c]')) return m.close(); const k = e.target.closest('[data-kc]'); if (k) { m.close(); pick(k.dataset.kc); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
+  const { data, error } = await sb.rpc('kartu_publik_minus');
+  if (error) { $('#msum', m.el).textContent = rpcErr(error); return; }
+  const R = data.map(a => ({ no: a[0], nama: a[1], tgl: a[2], dir: a[3], doc: a[4], qty: a[5], bal: a[6], fin: a[7] }));
+  $('#msum', m.el).innerHTML = R.length ? `<b>${R.length}</b> part pernah bersaldo minus · <b>${R.filter(x => x.fin < 0).length}</b> masih minus sekarang` : '';
+  $('#mbody', m.el).innerHTML = R.length ? R.map(x => { const now = x.fin < 0; return `<div class="mn"><div class="mn-h"><b class="mono">${esc(x.no)}</b><span>${esc(x.nama)}</span><span class="chip ${now ? 'bad' : 'warn'}">${now ? 'Minus sekarang (' + fmtN(x.fin) + ')' : 'Minus sementara'}</span></div>
+    <div class="mn-b">Pertama kali minus: <b>${esc(fmtD(x.tgl))}</b>, ${x.dir === 'out' ? 'keluar' : 'masuk'} ${esc(x.doc || '')} ${fmtN(x.qty)} pcs, saldo jadi <b style="color:#b91c1c">${fmtN(x.bal)}</b>. Saldo kini: <b>${fmtN(x.fin)}</b>.</div>
+    <div class="mn-a"><button class="btn sm" data-kc="${esc(x.no)}">Buka kartu stok</button></div></div>`; }).join('') : '<div class="mut" style="padding:24px;text-align:center">✅ Tidak ada part dengan saldo minus.</div>';
+}
+
+/* ===== interaksi (sama dengan aplikasi) ===== */
+$('#kp').addEventListener('input', e => { const p = partFromText(e.target.value); F.part = p ? p.partNo.toUpperCase() : ''; if (p || !e.target.value) fill(); });
+$('#kbin').addEventListener('input', e => {
+  const t = e.target.value.trim().toUpperCase(), m = binMap(), nb = t === '(TANPA BIN)' ? '__none' : (m.has(t) ? t : '');
+  if (nb === F.bin) return; F.bin = nb;
+  const p = F.part ? pmap.get(F.part) : null; if (F.bin && p && !binParts().some(x => x.partNo === p.partNo)) { F.part = ''; $('#kp').value = ''; }
+  binUI(); fill();
+});
+$('#breset').onclick = () => { F.part = ''; F.bin = ''; $('#kp').value = ''; binUI(true); fill(); $('#kp').focus(); };
+$('#bminus').onclick = () => { if (!sb) return; minusModal(); };
+$('#bcsv').onclick = () => { if (!cur) { toast('Pilih spare part terlebih dahulu.', 'err'); return; } const { p, rows } = cur; exportCSV('kartu-stok-' + p.partNo, [['KARTU STOCK', 'WH IPE Sampit'], ['Part Number', p.partNo], ['Description', p.name], ['Bin Location', p.location || ''], ['Supersession', p.supersession || ''], [], ['DATE', 'KETERANGAN', 'REMARK', 'IN', 'OUT', 'STOCK'], ...rows.map(r => [fmtD(r.date), r.ket, r.remark, r.i || '', r.o || '', r.bal])]); };
+$('#bpdf').onclick = () => { if (!cur) { toast('Pilih spare part terlebih dahulu.', 'err'); return; } kartuPDF(cur.p, cur.rows); };
+$('#kc').addEventListener('click', e => { const b = e.target.closest('[data-kpick]'); if (b) pick(b.dataset.kpick); });
+
+(async function init() {
+  $('#dt').textContent = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  if (!sb) { $('#err').textContent = 'Konfigurasi belum lengkap (config.js).'; return; }
+  $('#kc').innerHTML = '<div class="card"><div class="empty">Memuat daftar spare part…</div></div>';
+  const { data, error } = await sb.rpc('kartu_publik_parts');
+  if (error) { $('#kc').innerHTML = ''; $('#err').textContent = rpcErr(error); return; }
+  P = data.map(a => ({ partNo: a[0], name: a[1], location: a[2], supersession: a[3], unit: a[4], stok: Number(a[5]) }));
+  pmap = new Map(P.map(p => [p.partNo.toUpperCase(), p]));
+  $('#plist').innerHTML = P.map(p => `<option value="${esc(partLabel(p))}"></option>`).join('');
+  binUI(true);
+  const init = new URLSearchParams(location.search).get('part'); if (init && pmap.has(init.toUpperCase())) pick(init); else fill();
+})();
 </script>
 </body>
 </html>
