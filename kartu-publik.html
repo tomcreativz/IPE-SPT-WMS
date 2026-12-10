@@ -6,36 +6,52 @@
 <title>Kartu Stok — WMS Gudang Spare Part</title>
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--ink:#16181d;--mut:#6b7280;--line:#e5e7eb;--bg:#f4f5f7;--y:#f5b400;--ok:#15803d;--bad:#b91c1c}
-*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{background:var(--ink);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px}header img{width:36px;height:36px;border-radius:8px}
-header h1{margin:0;font-size:17px;line-height:1.2}header small{display:block;color:#b8bcc6;font-weight:400;font-size:12px}
-main{max-width:980px;margin:0 auto;padding:16px}
-.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
-.sr{display:flex;gap:8px}.sr input{flex:1;min-width:0;padding:12px 14px;border:1px solid #d1d5db;border-radius:10px;font-size:16px}
-.sr input:focus{outline:2px solid var(--y);border-color:var(--y)}
-.btn{border:1px solid #d1d5db;background:#fff;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer}.btn.p{background:var(--y);border-color:var(--y)}
-.hint{color:var(--mut);font-size:13px;margin-top:8px}
-.res{margin-top:10px;display:grid;gap:8px}.res button{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fafafa}
-.res button:hover,.res button:focus-visible{border-color:var(--y);background:#fffbeb}.res b{font-family:ui-monospace,Menlo,Consolas,monospace}.res span{color:var(--mut);font-size:13px}.res em{font-style:normal;font-weight:700;white-space:nowrap}
-.ph{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-content:space-between}.ph h2{margin:0;font-size:20px;font-family:ui-monospace,Menlo,Consolas,monospace}.ph p{margin:2px 0 0;color:var(--mut)}
-.sum{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.sum div{flex:1 1 90px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fafafa}.sum small{display:block;color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.3px}.sum b{font-size:22px}
-.tw{overflow:auto;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;font-size:14px}th{background:#f3f4f6;text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.3px;color:var(--mut);position:sticky;top:0}th,td{padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}td.n,th.n{text-align:right}tr:last-child td{border-bottom:0}
-.in{color:var(--ok);font-weight:700}.out{color:var(--bad);font-weight:700}.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
-.err{color:var(--bad);margin-top:8px}.empty{text-align:center;color:var(--mut);padding:26px 10px}
+:root{--ink:#16181d;--mut:#6b7280;--line:#e5e7eb;--bg:#f4f5f7;--card:#fff;--y:#f5b400;--ok:#15803d;--bad:#b91c1c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;color:var(--ink);background:var(--bg)}
+button,input{font:inherit;color:inherit}
+.top{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:12px}.top img{width:34px;height:34px}.top h1{margin:0;font-size:18px}.top .sp{flex:1}
+.btn{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:8px 13px;cursor:pointer;font-weight:600;font-size:13px;white-space:nowrap;text-align:center;line-height:1.25;text-decoration:none;color:var(--ink);display:inline-block}
+.btn:hover{background:#f9fafb}.btn.primary{background:var(--y);border-color:var(--y)}.btn.primary:hover{background:#e5a800}
+main{padding:16px 20px;max-width:1100px;margin:0 auto}
+.bar{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.bar form{display:flex;gap:8px;flex-wrap:wrap}.bar input{flex:1 1 260px;max-width:420px;padding:9px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff}.bar input:focus{outline:2px solid var(--y);border-color:var(--y)}
+.hint{color:var(--mut);font-size:12.5px;margin-top:8px}
+.res{margin-top:10px;display:grid;gap:6px}.res button{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:#fafafa}
+.res button:hover,.res button:focus-visible{border-color:var(--y);background:#fffbeb}.res b{font-family:ui-monospace,Menlo,Consolas,monospace}.res span{color:var(--mut);font-size:12.5px}.res em{font-style:normal;font-weight:700;white-space:nowrap}
+.acts{display:flex;justify-content:flex-end;margin-bottom:12px}
+.err{color:var(--bad);margin-top:8px}.empty{padding:36px 16px;text-align:center;color:var(--mut)}
+.mut{color:var(--mut)}.in{color:var(--ok);font-weight:600}.out{color:var(--bad);font-weight:600}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:6px 16px 24px}footer a{color:#1d4ed8;text-decoration:none}
-@media(max-width:600px){main{padding:10px}th,td{padding:7px 6px;font-size:12px;white-space:normal;word-break:break-word}.mono{font-size:11.5px}.sum b{font-size:19px}th{font-size:9.5px;white-space:nowrap;word-break:normal;letter-spacing:0}td:first-child{white-space:nowrap}th,td{padding:7px 4px}td:nth-child(2){min-width:74px;word-break:normal}}
-@media print{header,.sr,.res,.hint,.noprint,footer{display:none!important}body{background:#fff}.card{border:0;padding:0}.tw{border:0;overflow:visible}}
+.kc{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.kc-head{display:flex;border-bottom:3px solid #d9d6cf}.kc-info{flex:1;padding:18px 22px 14px}.kc-info h3{margin:0;font-size:19px;letter-spacing:2px;text-decoration:underline;text-underline-offset:4px;font-family:ui-monospace,Menlo,Consolas,monospace}.kc-info .sub{color:#555;margin:6px 0 12px}
+.kc-info table{width:auto}.kc-info td{padding:2px 14px 2px 0;border:0;font-size:15px;color:#444}.kc-info td.v{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#111;font-size:15px}
+.kc-logo{width:285px;border-left:2px solid #d9d6cf;display:flex;flex-direction:column;justify-content:center;padding:0 20px}.kc-logo .w{display:flex;align-items:center;gap:6px;font-weight:800;font-size:30px;letter-spacing:.5px;color:#1b2a4a}.kc-logo .w i{width:15px;height:15px;border-radius:50%;background:#111;display:inline-block}.kc-logo .w .y{color:#f5c400}.kc-logo small{font-size:10px;letter-spacing:2px;font-weight:700;color:#1b2a4a;margin-top:6px;max-width:170px}
+.kc-sum{display:flex;gap:14px;padding:18px 20px;background:#f7f5f1;border-bottom:1px solid #e5e2da;flex-wrap:wrap}.kc-sum>div{background:#fff;border:1px solid #dcd8cf;border-radius:8px;padding:10px 24px;text-align:center;min-width:130px}.kc-sum small{display:block;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#6b6b6b;font-weight:700}.kc-sum b{font-size:30px;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700}.kc-sum b.fin{color:#1b2a4a}
+.kc-tw{overflow:auto;max-height:68vh}table.kt{width:100%;border-collapse:collapse}table.kt td,table.kt th{border-right:1px solid #e3e0d8}table.kt th{border-right-color:#3a4a6b}table.kt td:last-child,table.kt th:last-child{border-right:0}table.kt th{background:#1b2a4a;color:#fff;font-size:12.5px;letter-spacing:1.5px;padding:15px 20px;position:sticky;top:0;border-right:1px solid #33456f}table.kt td{padding:14px 20px;border-bottom:1px solid #e3e0d8;border-right:1px solid #e3e0d8;font-size:16px}table.kt tbody tr:nth-child(even){background:#f7f5f1}table.kt td.d,table.kt td.rm{font-family:ui-monospace,Menlo,Consolas,monospace;color:#555;font-size:15px}table.kt td.n{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;text-align:center}table.kt th.n{text-align:center}table.kt td.s{color:#1b2a4a}table.kt .z{color:#c9c6bd;font-weight:400}
+@media(max-width:720px){.kc-logo{display:none}.kc-sum>div{flex:1;min-width:90px;padding:8px}.kc-sum b{font-size:22px}table.kt td,table.kt th{padding:10px 10px;font-size:13px}
+  .kc-tw{overflow-x:hidden}
+  table.kt{table-layout:fixed;width:100%}
+  table.kt th{font-size:9.5px;letter-spacing:.2px;padding:9px 3px;text-align:center}
+  table.kt td{font-size:11.5px;padding:8px 3px;line-height:1.3;word-break:break-word;overflow-wrap:anywhere;vertical-align:top}
+  table.kt td.d{font-size:10px;padding-left:4px;padding-right:2px;word-break:normal;overflow-wrap:normal;white-space:nowrap}
+  table.kt td.rm{font-size:10px}
+  table.kt td.n{font-size:12px}
+  table.kt th:nth-child(1){width:19%}table.kt th:nth-child(2){width:25%}table.kt th:nth-child(3){width:21%}table.kt th:nth-child(4),table.kt th:nth-child(5){width:10.5%}table.kt th:nth-child(6){width:14%}
+}
+@media(max-width:600px){.top{padding:10px 12px}main{padding:10px}.bar input{max-width:none;flex-basis:100%}}
+@media print{.top,.bar,.acts,footer{display:none!important}body{background:#fff}main{padding:0}.kc{box-shadow:none}.kc-tw{max-height:none;overflow:visible}table.kt th{position:static;-webkit-print-color-adjust:exact;print-color-adjust:exact}.kc-sum,.kc-logo{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>
-<header><img src="icon-192.png" alt=""><h1>Kartu Stok<small>PT Indonesia Prima Equipment · Cabang Sampit</small></h1></header>
+<div class="top"><img src="icon-192.png" alt=""><h1>Kartu Stok</h1><span class="sp"></span><a class="btn" href="index.html">Masuk</a></div>
 <main>
-  <div class="card">
-    <form class="sr" id="f" autocomplete="off"><input id="q" type="search" placeholder="Ketik no. part atau nama spare part…" aria-label="Cari spare part" autofocus><button class="btn p" type="submit">Cari</button></form>
-    <div class="hint" id="hint">Ketik minimal 3 huruf atau angka. Halaman ini hanya untuk melihat; tidak perlu login.</div>
+  <div class="bar">
+    <form id="f" autocomplete="off"><input id="q" type="search" placeholder="Ketik no. part / nama spare part…" aria-label="Cari spare part" autofocus><button class="btn primary" type="submit">Cari</button></form>
+    <div class="hint" id="hint">Ketik minimal 3 huruf atau angka. Halaman ini hanya untuk melihat, tidak perlu login.</div>
     <div class="res" id="res"></div><div class="err" id="err"></div>
   </div>
+  <div class="acts" id="acts" hidden><button class="btn primary" onclick="window.print()">🖨 Print PDF</button></div>
   <div id="kc"></div>
 </main>
 <footer>Data stok sesuai sistem WMS. <a href="index.html">Masuk ke aplikasi WMS →</a></footer>
@@ -43,7 +59,8 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:6px 16px 24px}f
 <script src="lib/supabase.js"></script>
 <script>
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtN = n => Number(n || 0).toLocaleString('id-ID'), fmtD = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? `${m[3]}/${m[2]}/${innerWidth < 600 ? m[1].slice(2) : m[1]}` : (d || ''); };
+const fmtN = n => Number(n || 0).toLocaleString('id-ID'), fmtD = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : (d || ''); };
+const KC_LOGO = '<div class="kc-logo"><div class="w"><span>MITRA</span><i></i><span class="y">IPE</span></div><small>PT. INDONESIA PRIMA EQUIPMENT</small></div>';
 const cfg = window.WMS_CONFIG || {};
 if (!cfg.SUPABASE_URL || !window.supabase) { $('#err').textContent = 'Konfigurasi belum lengkap (config.js).'; }
 const sb = (cfg.SUPABASE_URL && window.supabase) ? window.supabase.createClient(String(cfg.SUPABASE_URL).trim(), cfg.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
@@ -56,20 +73,25 @@ async function cari(q, auto) {
   const { data, error } = await sb.rpc('kartu_publik_cari', { p_q: q }); if (my !== seq) return;
   if (error) { res.innerHTML = ''; err.textContent = rpcErr(error); return; }
   if (!data.length) { res.innerHTML = '<div class="empty">Spare part tidak ditemukan.</div>'; return; }
-  if (auto && data.length === 1 || data.length && data[0].part_no.toUpperCase() === q.toUpperCase()) { res.innerHTML = ''; buka(data[0]); return; }
+  if ((auto && data.length === 1) || data[0].part_no.toUpperCase() === q.toUpperCase()) { res.innerHTML = ''; buka(data[0]); return; }
   res.innerHTML = data.map((p, i) => `<button data-i="${i}"><div><b>${esc(p.part_no)}</b><br><span>${esc(p.nama)}${p.bin ? ' · Bin ' + esc(p.bin) : ''}</span></div><em>${fmtN(p.stok)} ${esc(p.satuan)}</em></button>`).join('');
   res.querySelectorAll('button').forEach(b => b.onclick = () => { res.innerHTML = ''; buka(data[+b.dataset.i]); });
 }
 async function buka(p) {
-  const kc = $('#kc'), err = $('#err'); err.textContent = ''; kc.innerHTML = '<div class="card empty">Memuat kartu stok…</div>';
+  const kc = $('#kc'), err = $('#err'); err.textContent = ''; $('#acts').hidden = true; kc.innerHTML = '<div class="kc"><div class="empty">Memuat kartu stok…</div></div>';
   try { history.replaceState(null, '', '?part=' + encodeURIComponent(p.part_no)); } catch (e) { }
   const { data, error } = await sb.rpc('kartu_publik', { p_part_no: p.part_no });
   if (error) { kc.innerHTML = ''; err.textContent = rpcErr(error); return; }
-  const tin = data.reduce((s, r) => s + Number(r.masuk), 0), tout = data.reduce((s, r) => s + Number(r.keluar), 0), akhir = data.length ? Number(data[data.length - 1].saldo) : 0;
-  kc.innerHTML = `<div class="card"><div class="ph"><div><h2>${esc(p.part_no)}</h2><p>${esc(p.nama)}${p.bin ? ' · Bin <b>' + esc(p.bin) + '</b>' : ''}</p></div><button class="btn noprint" onclick="window.print()">🖨 Cetak</button></div>
-    <div class="sum"><div><small>Total masuk</small><b class="in">${fmtN(tin)}</b></div><div><small>Total keluar</small><b class="out">${fmtN(tout)}</b></div><div><small>Stok akhir (${esc(p.satuan)})</small><b>${fmtN(akhir)}</b></div></div>
-    ${data.length ? `<div class="tw"><table><thead><tr><th>Tanggal</th><th>Keterangan</th><th>No. Dokumen</th><th class="n">Masuk</th><th class="n">Keluar</th><th class="n">Saldo</th></tr></thead><tbody>${data.map(r => `<tr><td>${fmtD(r.tanggal)}</td><td>${esc(r.keterangan)}</td><td class="mono">${esc(r.no_dokumen || '')}</td><td class="n in">${Number(r.masuk) ? fmtN(r.masuk) : ''}</td><td class="n out">${Number(r.keluar) ? fmtN(r.keluar) : ''}</td><td class="n"><b>${fmtN(r.saldo)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Belum ada transaksi untuk part ini.</div>'}</div>`;
-  window.scrollTo({ top: kc.offsetTop - 10, behavior: 'smooth' });
+  const isOpen = r => /saldo awal|stock awal|stok awal/i.test(r.keterangan || '');
+  const rows = data.map(r => isOpen(r) ? { date: r.tanggal, ket: 'STOCK AWAL', remark: '', i: 0, o: 0, bal: Number(r.saldo), open: true, awal: Number(r.masuk) - Number(r.keluar) } : { date: r.tanggal, ket: r.keterangan, remark: r.no_dokumen || '', i: Number(r.masuk), o: Number(r.keluar), bal: Number(r.saldo) });
+  const awal = rows.reduce((s, r) => s + (r.open ? r.awal : 0), 0), tin = rows.reduce((s, r) => s + r.i, 0), tout = rows.reduce((s, r) => s + r.o, 0), z = '<span class="z">—</span>';
+  kc.innerHTML = `<div class="kc">
+    <div class="kc-head"><div class="kc-info"><h3>KARTU STOCK</h3><div class="sub">WH IPE Sampit</div>
+      <table><tr><td>Part Number :</td><td class="v">${esc(p.part_no)}</td></tr><tr><td>Description :</td><td class="v">${esc(p.nama)}</td></tr><tr><td>Bin Location:</td><td class="v">${esc(p.bin || '')}</td></tr><tr><td>Supersession:</td><td class="v">${esc(p.supersession || '')}</td></tr></table></div>${KC_LOGO}</div>
+    <div class="kc-sum"><div><small>Stock Awal</small><b>${fmtN(awal)}</b></div><div><small>Total Masuk</small><b class="in">${fmtN(tin)}</b></div><div><small>Total Keluar</small><b class="out">${fmtN(tout)}</b></div><div><small>Stock Akhir</small><b class="fin">${fmtN(awal + tin - tout)}</b></div></div>
+    <div class="kc-tw">${rows.length ? `<table class="kt"><thead><tr><th>Date</th><th>Keterangan</th><th>Remark</th><th class="n">In</th><th class="n">Out</th><th class="n">Stock</th></tr></thead><tbody>${rows.map(r => `<tr><td class="d">${fmtD(r.date)}</td><td>${esc(r.ket)}</td><td class="rm">${esc(r.remark)}</td><td class="n in">${r.i ? fmtN(r.i) : z}</td><td class="n out">${r.o ? fmtN(r.o) : z}</td><td class="n s">${fmtN(r.bal)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Belum ada transaksi untuk part ini.</div>'}</div></div>`;
+  $('#acts').hidden = false;
+  window.scrollTo({ top: kc.offsetTop - 70, behavior: 'smooth' });
 }
 $('#f').onsubmit = e => { e.preventDefault(); cari($('#q').value, true); };
 $('#q').oninput = () => { clearTimeout(timer); timer = setTimeout(() => cari($('#q').value, false), 350); };
