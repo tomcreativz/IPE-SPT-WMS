@@ -4287,7 +4287,7 @@ function showLogin(msg) {
   const L = $('#login'); L.hidden = false;
   L.innerHTML = `<form class="box" id="lf"><img src="${$('.brand img')?.src || ''}" alt="" style="width:64px;height:64px;display:block;margin:0 auto 10px"><h2>WMS Gudang Spare Part</h2><p>PT Indonesia Prima Equipment · Cabang Sampit</p>
     ${fld('Email', 'email', { type: 'text', val: lastUser(), attrs: 'required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"' })}${fld('Password', 'password', { type: 'password', attrs: 'required autocomplete="current-password"' })}
-    <div class="err" id="lerr">${esc(msg || '')}</div><button class="btn primary" type="submit">Masuk</button></form>`;
+    <div class="err" id="lerr">${esc(msg || '')}</div><button class="btn primary" type="submit">Masuk</button><a href="kartu-publik.html" style="display:block;text-align:center;margin-top:12px;font-size:13px;color:#1d4ed8;text-decoration:none">Cek Kartu Stok tanpa login →</a></form>`;
   $('#lf').onsubmit = async e => {
     e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); const btn = $('button', e.target); btn.disabled = true;
     const { data, error } = await sb.auth.signInWithPassword({ email: toEmail(v.email), password: v.password });
