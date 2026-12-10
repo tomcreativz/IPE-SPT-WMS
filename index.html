@@ -2504,29 +2504,30 @@ function viewKartu() {
     shell: `${loadNoteHTML}
     <div class="bar tx1">
       <input id="kp" list="${F.kartu.bin ? 'kplist' : 'plist'}" placeholder="Ketik no. part / nama spare part…" style="flex:1 1 260px;max-width:380px" value="${esc(partMap.get(F.kartu.part) ? partLabel(partMap.get(F.kartu.part)) : '')}">
-      <select id="kbin" title="Pilih bin: pilihan part hanya yang stoknya di atas 0"></select>
+      <input id="kbin" list="kbinlist" autocomplete="off" placeholder="Semua bin — ketik bin…" title="Ketik lokasi bin lalu pilih dari saran; pilihan part hanya yang stoknya di atas 0" style="flex:0 1 190px;min-width:140px"><datalist id="kbinlist"></datalist>
       <button class="btn" data-act="reset" title="Kosongkan bin dan no. part">Reset</button>
       <datalist id="kplist"></datalist>
     </div>
     <div class="bar tx2"><span class="acts"><button class="btn" data-act="minus" title="Cari part yang saldonya pernah minus">⚠ Cek Stok Minus</button><button class="btn" data-act="csv">Export CSV</button><button class="btn primary" data-act="pdf">🖨 Print PDF</button></span></div><div id="kc"></div>`,
-    bind() { F.kartu.from = ''; F.kartu.to = ''; this.binUI(); },
-    binUI() {
-      const nb = x => (x.location || '').trim().toUpperCase(), m = new Map();
-      for (const x of S.parts) if (stock(x.id) > 0) { const k = nb(x) || '__none'; m.set(k, (m.get(k) || 0) + 1); }
+    bind() { F.kartu.from = ''; F.kartu.to = ''; this.binUI(true); },
+    binMap() { const m = new Map(); for (const x of S.parts) if (stock(x.id) > 0) { const k = (x.location || '').trim().toUpperCase() || '__none'; m.set(k, (m.get(k) || 0) + 1); } return m; },
+    binUI(setVal) {
+      const m = this.binMap(), lab = k => k === '__none' ? '(tanpa bin)' : k;
       const sel = $('#kbin'); if (!sel) return;
-      sel.innerHTML = '<option value="">Semua bin</option>' + [...m.entries()].sort((a, b) => byText(a[0] === '__none' ? '~' : a[0], b[0] === '__none' ? '~' : b[0])).map(([k, n]) => `<option value="${esc(k)}" ${k === F.kartu.bin ? 'selected' : ''}>${esc(k === '__none' ? '(tanpa bin)' : k)} — ${n} part</option>`).join('');
-      sel.value = m.has(F.kartu.bin) ? F.kartu.bin : ''; if (sel.value !== F.kartu.bin) F.kartu.bin = '';
+      const bl = $('#kbinlist'); if (bl) bl.innerHTML = [...m.entries()].sort((a, b) => byText(a[0] === '__none' ? '~' : a[0], b[0] === '__none' ? '~' : b[0])).map(([k, n]) => `<option value="${esc(lab(k))}">${n} part berstok</option>`).join('');
+      if (!m.has(F.kartu.bin)) F.kartu.bin = '';
+      if (setVal) sel.value = F.kartu.bin ? lab(F.kartu.bin) : '';
       const kp = $('#kp'); if (kp) kp.setAttribute('list', F.kartu.bin ? 'kplist' : 'plist');
       const dl = $('#kplist'); if (dl) dl.innerHTML = this.binParts().map(x => `<option value="${esc(partLabel(x))}"></option>`).join('');
     },
     binParts() { const b = F.kartu.bin; if (!b) return []; return S.parts.filter(x => stock(x.id) > 0 && ((x.location || '').trim().toUpperCase() || '__none') === b).sort((a, c) => byText(a.partNo, c.partNo)); },
     input(e) {
       if (e.target.id === 'kp') { const p = partFromText(e.target.value); F.kartu.part = p ? p.id : ''; if (p || !e.target.value) this.fill(); }
-      if (e.target.id === 'kbin') { F.kartu.bin = e.target.value; const p = partMap.get(F.kartu.part); if (F.kartu.bin && p && !this.binParts().some(x => x.id === p.id)) { F.kartu.part = ''; $('#kp').value = ''; } this.binUI(); this.fill(); }
+      if (e.target.id === 'kbin') { const t = e.target.value.trim().toUpperCase(), m = this.binMap(), nb = t === '(TANPA BIN)' ? '__none' : (m.has(t) ? t : ''); if (nb === F.kartu.bin) return; F.kartu.bin = nb; const p = partMap.get(F.kartu.part); if (F.kartu.bin && p && !this.binParts().some(x => x.id === p.id)) { F.kartu.part = ''; $('#kp').value = ''; } this.binUI(); this.fill(); }
     },
     act(a, id) {
       if (a === 'kpick') { F.kartu.part = id; const kp = $('#kp'); if (kp) kp.value = partLabel(partMap.get(id)); this.fill(); return; }
-      if (a === 'reset') { F.kartu.part = ''; F.kartu.bin = ''; const kp = $('#kp'); if (kp) kp.value = ''; this.binUI(); this.fill(); if (kp) kp.focus(); return; }
+      if (a === 'reset') { F.kartu.part = ''; F.kartu.bin = ''; const kp = $('#kp'); if (kp) kp.value = ''; this.binUI(true); this.fill(); if (kp) kp.focus(); return; }
       if (a === 'minus') { minusModal(pid => { F.kartu.part = pid; const kp = $('#kp'); if (kp) kp.value = partLabel(partMap.get(pid)); this.fill(); }); return; }
       if (!cur) { toast('Pilih spare part terlebih dahulu.', 'err'); return; }
       const rows = kartuRows(cur);
