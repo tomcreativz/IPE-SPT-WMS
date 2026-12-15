@@ -334,7 +334,7 @@ function toast(msg, type) {
 
 /* ============ state ============ */
 const S = { parts: [], movements: [], customers: [], suppliers: [], pos: [], sorders: [], settings: [] };
-let minMap = new Map(), closedSet = new Set(), setMissing = false, soMissing = false, tblErr = {}, dataVer = 0, dm = new Map(), incoming = new Map(), soReq = new Map();
+let minMap = new Map(), closedSet = new Set(), setMissing = false, soMissing = false, tblErr = {}, dataVer = 0, dm = new Map(), incoming = new Map(), prInc = new Map(), soReq = new Map();
 const loaded = {};
 let sb = null, db = null, uid = null, myRole = '', myEmail = '', PROFILES = [];
 let canWrite = false, canPO = false, canCust = false, isFull = false, loadFailed = false;
@@ -388,6 +388,18 @@ function reindex() {
   soReq = new Map(); incoming = new Map();
   for (const l of S.sorders) { if (l.done) continue; const k = String(l.period || '').trim().toUpperCase() + '|' + l.partId; soReq.set(k, (soReq.get(k) || 0) + l.req); }
   for (const [k, req] of soReq) { const sisa = Math.max(0, req - (reqIdx.get(k) || 0)); if (sisa) { const pid = k.slice(k.lastIndexOf('|') + 1); incoming.set(pid, (incoming.get(pid) || 0) + sisa); } }
+  /* Part yang kurang di PO dan SUDAH dinaikkan PR / sudah req ke JCB (status "Naik PR" atau "Sudah req") dianggap barang sedang dipesan (incoming),
+     sehingga tidak lagi disarankan di Laporan Re-order. Qty dibatasi sebesar kekurangan PO yang masih tersisa (stok yang sudah datang tidak dihitung dua kali). */
+  prInc = new Map();
+  for (const po of S.pos) {
+    if (po.status === 'batal' || !po.branchReq) continue;
+    for (const [pid, br] of Object.entries(po.branchReq)) {
+      if (!br || !['naikpr', 'diminta'].includes(br.status)) continue;
+      let kur = 0; (po.items || []).forEach((it, i) => { if (it.partId !== pid) return; const L = lineMap.get(po.id + '#' + i); if (L) kur += Math.max(0, L.sisa - L.al); });
+      const q = Math.min(Number(br.qty) || kur, kur);
+      if (q > 0) { prInc.set(pid, (prInc.get(pid) || 0) + q); incoming.set(pid, (incoming.get(pid) || 0) + q); }
+    }
+  }
   minMap = new Map(); for (const a of analyze(today().slice(0, 7)).values()) minMap.set(a.p.id, a.min);
   const optsOf = a => [...new Set(a.filter(Boolean))].map(v => `<option value="${esc(v)}"></option>`).join('');
   $('#custlist').innerHTML = optsOf(S.customers.map(c => c.name).sort(byText));
@@ -734,17 +746,19 @@ function analyze(ym, sohOf) {
   for (const p of S.parts) {
     const mm = dm.get(p.id) || new Map(), vals = win.map(k => mm.get(k) || 0);
     const T = vals.reduce((a, b) => a + b, 0), active = vals.filter(v => v > 0).length;
-    const soh = sohOf ? (sohOf.get(p.id) || 0) : stock(p.id), free = soh - (commit.get(p.id) || 0);
+    const soh = sohOf ? (sohOf.get(p.id) || 0) : stock(p.id), keep = commit.get(p.id) || 0, free = soh - keep;
     let mv = '';
     if (soh <= 0 && active === 0) mv = ''; else if (soh > 0 && active === 0) mv = 'DEADSTOCK'; else if (active > 3) mv = 'FAST'; else if (active === 3) mv = 'MEDIUM'; else mv = 'SLOW';
     const ship = p.ship ?? 1, ss = p.ss ?? 1, freq = p.freq ?? 1, avg = Math.ceil(T / 6);
-    const min = (ship + ss) * avg, max = Math.ceil(ship + ss + freq) * avg, inc = incoming.get(p.id) || 0, avail = free + inc;
+    const min = (ship + ss) * avg, max = Math.ceil(ship + ss + freq) * avg, inc = incoming.get(p.id) || 0, incPR = prInc.get(p.id) || 0, avail = free + inc;
     const lasts = avg === 0 ? null : r1(avail / avg);
     /* saran juga diisi untuk status SEGERA ORDER (stok sedikit di atas Min tetapi akan menembus Min dalam < 1 bulan) */
-    const sug = T === 0 ? 0 : (avail >= max ? 0 : (avail <= min || lasts < ship + ss + 1 ? Math.max(max - avail, 1) : 0));
+    /* Patokan = STOK FREE (stok fisik dikurangi yang sudah di-keep PO) + incoming. Part tanpa pergerakan pun tetap disarankan bila keep PO melebihi stok (avail < 0). */
+    const poShort = T === 0 && avail < 0;
+    const sug = poShort ? -avail : T === 0 ? 0 : (avail >= max ? 0 : (avail <= min || lasts < ship + ss + 1 ? Math.max(max - avail, 1) : 0));
     let urg;
-    if (T === 0) urg = 'TIDAK BERGERAK'; else if (avail >= max) urg = 'STOK CUKUP'; else if (lasts < ship + ss) urg = 'ORDER SEKARANG!'; else if (lasts < ship + ss + 1) urg = 'SEGERA ORDER'; else urg = 'AMAN';
-    R.set(p.id, { p, vals, T, active, soh, free, mv, avg, min, max, inc, avail, sug, cover: avg === 0 ? null : r1(soh / avg), lasts, urg });
+    if (poShort) urg = 'ORDER SEKARANG!'; else if (T === 0) urg = 'TIDAK BERGERAK'; else if (avail >= max) urg = 'STOK CUKUP'; else if (lasts < ship + ss) urg = 'ORDER SEKARANG!'; else if (lasts < ship + ss + 1) urg = 'SEGERA ORDER'; else urg = 'AMAN';
+    R.set(p.id, { p, vals, T, active, soh, keep, free, mv, avg, min, max, inc, incPR, avail, sug, cover: avg === 0 ? null : r1(soh / avg), lasts, urg });
   }
   return R;
 }
@@ -3876,14 +3890,14 @@ function viewReorder() {
       if (a === 'ms-all') { document.querySelectorAll(`#${id} input[data-ms]`).forEach(x => { x.checked = false; }); st[id] = id === 'mv' ? mselRead('mv', MV_OPTS, 'Semua movement', 'movement') : mselRead('urg', URG_OPTS, 'Semua urgensi', 'urgensi'); page = 0; return this.fill(); }
       if (a === 'prev') { page = Math.max(0, page - 1); this.fill(); } if (a === 'next') { page++; this.fill(); }
       if (a === 'mkso') pickSOMovement(rows.filter(r => r.sug > 0));
-      if (a === 'csv') { const yr = +st.ym.slice(0, 4); exportCSV('laporan-reorder-' + st.ym, [['PART NUMBER', 'DESCRIPTION', 'MODEL', 'SOH', 'STOK FREE', 'PRICE', ...BULAN.map(b => b + ' ' + yr), 'SUM/6 MONTH', 'AVRG 6M', 'MIN', 'MAX', 'MOVEMENT', 'INCOMING', 'TOTAL AVAILABLE', 'RE-ORDER SUGGESTION', 'SHIP', 'SS', 'FREQ', 'BULAN BERTAHAN', 'STATUS URGENSI'],
-        ...rows.map(r => [r.p.partNo, r.p.name, r.p.model, r.soh, r.free, r.p.price, ...yearVals(r.p.id, yr), r.T, r.avg, r.min, r.max, r.mv, r.inc, r.avail, r.sug, r.p.ship ?? 1, r.p.ss ?? 1, r.p.freq ?? 1, r.lasts ?? '∞', r.urg])]); }
+      if (a === 'csv') { const yr = +st.ym.slice(0, 4); exportCSV('laporan-reorder-' + st.ym, [['PART NUMBER', 'DESCRIPTION', 'MODEL', 'SOH', 'KEEP PO', 'STOK FREE', 'PRICE', ...BULAN.map(b => b + ' ' + yr), 'SUM/6 MONTH', 'AVRG 6M', 'MIN', 'MAX', 'MOVEMENT', 'INCOMING', 'TOTAL AVAILABLE', 'RE-ORDER SUGGESTION', 'SHIP', 'SS', 'FREQ', 'BULAN BERTAHAN', 'STATUS URGENSI'],
+        ...rows.map(r => [r.p.partNo, r.p.name, r.p.model, r.soh, r.keep, r.free, r.p.price, ...yearVals(r.p.id, yr), r.T, r.avg, r.min, r.max, r.mv, r.inc, r.avail, r.sug, r.p.ship ?? 1, r.p.ss ?? 1, r.p.freq ?? 1, r.lasts ?? '∞', r.urg])]); }
     },
     fill() {
       const A = analyze(st.ym), q = st.q.toLowerCase(), yr = +st.ym.slice(0, 4);
-      rows = [...A.values()].filter(r => (!st.active || r.mv || r.T > 0 || r.soh > 0 || r.inc > 0) && (!st.mv.length || st.mv.includes(r.mv)) && (!st.urg.length || st.urg.includes(r.urg)) && (!q || [r.p.partNo, r.p.name, r.p.model].join(' ').toLowerCase().includes(q))).sort((a, b) => byText(a.p.partNo, b.p.partNo));
+      rows = [...A.values()].filter(r => (!st.active || r.mv || r.T > 0 || r.soh > 0 || r.inc > 0 || r.keep > 0) && (!st.mv.length || st.mv.includes(r.mv)) && (!st.urg.length || st.urg.includes(r.urg)) && (!q || [r.p.partNo, r.p.name, r.p.model].join(' ').toLowerCase().includes(q))).sort((a, b) => byText(a.p.partNo, b.p.partNo));
       const pages = Math.max(1, Math.ceil(rows.length / PS)); if (page >= pages) page = pages - 1; const sl = rows.slice(page * PS, page * PS + PS);
-      $('#tbl').innerHTML = rows.length ? `<table class="stk1"><thead><tr><th>Part number</th><th>Description</th><th>Model</th><th class="n">SOH</th><th class="n">Free</th><th class="n">Price</th>${BULAN.map(b => `<th class="n">${b}</th>`).join('')}<th class="n">Σ 6 bln</th><th class="n">Avg</th><th class="n">Min</th><th class="n">Max</th><th>Movement</th><th class="n">Incoming</th><th class="n">Avail</th><th class="n">Saran order</th><th class="n">Bln bertahan</th><th>Status urgensi</th></tr></thead><tbody>${sl.map(r => `<tr><td class="mono"><b>${esc(r.p.partNo)}</b></td><td>${esc(r.p.name)}</td><td>${esc(r.p.model || '')}</td><td class="n">${fmtN(r.soh)}</td><td class="n ${r.free < 0 ? 'out' : ''}">${fmtN(r.free)}</td><td class="n">${fmtN(r.p.price)}</td>${yearVals(r.p.id, yr).map(v => `<td class="n">${v ? fmtN(v) : ''}</td>`).join('')}<td class="n"><b>${fmtN(r.T)}</b></td><td class="n">${fmtN(r.avg)}</td><td class="n">${fmtN(r.min)}</td><td class="n">${fmtN(r.max)}</td><td>${r.mv ? `<span class="chip ${mvChip(r.mv)}">${r.mv}</span>` : ''}</td><td class="n">${r.inc ? fmtN(r.inc) : ''}</td><td class="n">${fmtN(r.avail)}</td><td class="n"><b>${r.sug ? fmtN(r.sug) : ''}</b></td><td class="n">${r.lasts == null ? '∞' : r.lasts}</td><td><span class="chip ${urgChip(r.urg)}">${r.urg}</span></td></tr>`).join('')}</tbody></table>` : empty(S.parts.length ? 'Tidak ada part yang cocok.' : (loaded.parts ? 'Belum ada spare part.' : 'Memuat…'));
+      $('#tbl').innerHTML = rows.length ? `<table class="stk1"><thead><tr><th>Part number</th><th>Description</th><th>Model</th><th class="n">SOH</th><th class="n" title="Qty yang sudah di-keep oleh PO customer (sisa belum terkirim)">Keep PO</th><th class="n" title="Stok free = SOH − Keep PO. Patokan saran order">Free</th><th class="n">Price</th>${BULAN.map(b => `<th class="n">${b}</th>`).join('')}<th class="n">Σ 6 bln</th><th class="n">Avg</th><th class="n">Min</th><th class="n">Max</th><th>Movement</th><th class="n">Incoming</th><th class="n">Avail</th><th class="n">Saran order</th><th class="n">Bln bertahan</th><th>Status urgensi</th></tr></thead><tbody>${sl.map(r => `<tr><td class="mono"><b>${esc(r.p.partNo)}</b></td><td>${esc(r.p.name)}</td><td>${esc(r.p.model || '')}</td><td class="n">${fmtN(r.soh)}</td><td class="n">${r.keep ? fmtN(r.keep) : ''}</td><td class="n ${r.free < 0 ? 'out' : ''}"><b>${fmtN(r.free)}</b></td><td class="n">${fmtN(r.p.price)}</td>${yearVals(r.p.id, yr).map(v => `<td class="n">${v ? fmtN(v) : ''}</td>`).join('')}<td class="n"><b>${fmtN(r.T)}</b></td><td class="n">${fmtN(r.avg)}</td><td class="n">${fmtN(r.min)}</td><td class="n">${fmtN(r.max)}</td><td>${r.mv ? `<span class="chip ${mvChip(r.mv)}">${r.mv}</span>` : ''}</td><td class="n" ${r.incPR ? `title="Termasuk ${fmtN(r.incPR)} dari PO yang sudah Naik PR / Sudah req ke JCB"` : ''}>${r.inc ? fmtN(r.inc) : ''}${r.incPR ? ' <span class="chip info">PR</span>' : ''}</td><td class="n">${fmtN(r.avail)}</td><td class="n"><b>${r.sug ? fmtN(r.sug) : ''}</b></td><td class="n">${r.lasts == null ? '∞' : r.lasts}</td><td><span class="chip ${urgChip(r.urg)}">${r.urg}</span></td></tr>`).join('')}</tbody></table>` : empty(S.parts.length ? 'Tidak ada part yang cocok.' : (loaded.parts ? 'Belum ada spare part.' : 'Memuat…'));
       $('#pg').innerHTML = rows.length > PS ? `<button class="btn sm" data-act="prev" ${page === 0 ? 'disabled' : ''}>‹ Sebelumnya</button><span class="mut">Halaman ${page + 1} / ${pages} · ${fmtN(rows.length)} part</span><button class="btn sm" data-act="next" ${page >= pages - 1 ? 'disabled' : ''}>Berikutnya ›</button>` : `<span class="mut">${fmtN(rows.length)} part</span>`;
     }
   };
