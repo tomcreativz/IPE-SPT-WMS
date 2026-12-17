@@ -561,14 +561,14 @@ const ROUTES = [
   ['analisa-customer', 'Analisa Customer', viewAnalisa],
   ['stock-order', 'Stock Order (JCB)', viewSO],
   ['tutup-bulan', 'Tutup Bulan & Rekonsiliasi', viewClose],
-  ['pindah-gudang', 'PINDAH GUDANG', viewMove, true],
+  ['pindah-gudang', 'Pindah Gudang', viewMove, true],
   ['customer', 'Database Customer', viewCustomers],
   ['supplier', 'Database Supplier', viewSuppliers],
   ['pengguna', 'Pengguna & Hak Akses', viewUsers, true],
 ];
 const ROLE_MENUS = { pssr: ['dashboard', 'transaksi', 'cek-stok', 'cek-bundling', 'purchase-order', 'analisa-customer', 'customer'], admin: ['dashboard', 'spare-part', 'transaksi', 'kartu-stok', 'cek-stok', 'cek-bundling', 'purchase-order', 'customer'] };
 /* Pengelompokan & ikon menu samping. Rute yang tidak tercantum di sini tetap tampil di grup "Lainnya". */
-const NAV_GROUPS = [['', ['dashboard']], ['Inventori', ['spare-part', 'soh', 'laporan-reorder', 'transaksi', 'kartu-stok', 'cek-stok', 'cek-bundling']], ['Penjualan', ['purchase-order', 'analisa-customer', 'stock-order']], ['Kontrol', ['tutup-bulan']], ['Pindah Gudang', ['pindah-gudang']], ['Master Data', ['customer', 'supplier']], ['Sistem', ['pengguna']]];
+const NAV_GROUPS = [['', ['dashboard']], ['Inventori', ['spare-part', 'soh', 'laporan-reorder', 'transaksi', 'kartu-stok', 'cek-stok', 'cek-bundling']], ['Penjualan', ['purchase-order', 'analisa-customer', 'stock-order']], ['Kontrol', ['tutup-bulan']], ['Master Data', ['customer', 'supplier', 'pindah-gudang']], ['Sistem', ['pengguna']]];
 const NAV_SHORT = { 'tutup-bulan': 'Tutup Bulan', 'transaksi': 'Transaksi In-Out', 'cek-bundling': 'Cek Stok Bundling', 'pengguna': 'Pengguna & Akses' };
 const _i = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
