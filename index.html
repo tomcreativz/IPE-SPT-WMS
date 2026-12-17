@@ -561,13 +561,14 @@ const ROUTES = [
   ['analisa-customer', 'Analisa Customer', viewAnalisa],
   ['stock-order', 'Stock Order (JCB)', viewSO],
   ['tutup-bulan', 'Tutup Bulan & Rekonsiliasi', viewClose],
+  ['pindah-gudang', 'PINDAH GUDANG', viewMove, true],
   ['customer', 'Database Customer', viewCustomers],
   ['supplier', 'Database Supplier', viewSuppliers],
   ['pengguna', 'Pengguna & Hak Akses', viewUsers, true],
 ];
 const ROLE_MENUS = { pssr: ['dashboard', 'transaksi', 'cek-stok', 'cek-bundling', 'purchase-order', 'analisa-customer', 'customer'], admin: ['dashboard', 'spare-part', 'transaksi', 'kartu-stok', 'cek-stok', 'cek-bundling', 'purchase-order', 'customer'] };
 /* Pengelompokan & ikon menu samping. Rute yang tidak tercantum di sini tetap tampil di grup "Lainnya". */
-const NAV_GROUPS = [['', ['dashboard']], ['Inventori', ['spare-part', 'soh', 'laporan-reorder', 'transaksi', 'kartu-stok', 'cek-stok', 'cek-bundling']], ['Penjualan', ['purchase-order', 'analisa-customer', 'stock-order']], ['Kontrol', ['tutup-bulan']], ['Master Data', ['customer', 'supplier']], ['Sistem', ['pengguna']]];
+const NAV_GROUPS = [['', ['dashboard']], ['Inventori', ['spare-part', 'soh', 'laporan-reorder', 'transaksi', 'kartu-stok', 'cek-stok', 'cek-bundling']], ['Penjualan', ['purchase-order', 'analisa-customer', 'stock-order']], ['Kontrol', ['tutup-bulan']], ['Pindah Gudang', ['pindah-gudang']], ['Master Data', ['customer', 'supplier']], ['Sistem', ['pengguna']]];
 const NAV_SHORT = { 'tutup-bulan': 'Tutup Bulan', 'transaksi': 'Transaksi In-Out', 'cek-bundling': 'Cek Stok Bundling', 'pengguna': 'Pengguna & Akses' };
 const _i = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
@@ -581,6 +582,7 @@ const NAV_ICON = {
   'cek-bundling': _i('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M14 17h7M17.5 13.5v7"/>'),
   'purchase-order': _i('<path d="M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15.5l-3-1.8-2.5 1.8-2.5-1.8-3 1.8V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M9.5 8.5h5M9.5 12h5"/>'),
   'analisa-customer': _i('<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>'),
+  'pindah-gudang': _i('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/><path d="m15.5 16.5 2.2-1.5-2.2-1.5"/>'),
   'stock-order': _i('<path d="M2.5 7.5h11v9h-11zM13.5 10.5h4.2l3 3v3h-7.2"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'),
   'tutup-bulan': _i('<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2.5"/>'),
   'customer': _i('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>'),
@@ -3903,6 +3905,200 @@ function viewReorder() {
   };
 }
 function yearVals(pid, yr) { const mm = dm.get(pid) || new Map(); return BULAN.map((_, i) => mm.get(`${yr}-${String(i + 1).padStart(2, '0')}`) || 0); }
+
+/* ============ PINDAH GUDANG (pindahan bertahap ke gudang baru) ============
+   Rencana & progres disimpan pada data part itu sendiri: moveTo (bin baru), moveFrom (bin lama), moveSt (belum/jalan/tertata),
+   moveAt, moveBy, moveQty (qty fisik di gudang baru), moveSys (stok sistem saat dihitung), moveNote.
+   Bin part (location) baru berubah ke bin baru ketika ditandai "Sudah tertata", sehingga menu operasional tetap akurat selama pindahan berlangsung. */
+const MV = { tab: 'plan', map: {}, zero: false, q: '', bin: '', st: '', sel: new Set(), page: 0, jBin: '', jOnly: true, jBy: 'old', pq: '' };
+const MV_ST = { belum: ['Belum pindah', 'gray'], jalan: ['Dalam perjalanan', 'warn'], tertata: ['Sudah tertata', 'ok'] };
+const MV_NONE = '(TANPA BIN)';
+const mvStat = p => p.moveSt || 'belum';
+const mvOldRaw = p => (p.moveFrom != null ? p.moveFrom : p.location) || '';
+const mvOld = p => String(mvOldRaw(p)).trim().toUpperCase() || MV_NONE;
+const mvPlanned = p => !!(p.moveTo && String(p.moveTo).trim());
+const mvWho = () => ($('#who')?.textContent || myEmail || '').trim();
+const mvTime = iso => iso ? fmtD(iso.slice(0, 10)) + ' ' + iso.slice(11, 16) : '';
+const mvNum = v => typeof v === 'number' && isFinite(v);
+async function mvUpdate(items) {
+  return guarded(async () => { for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map(x => db.doc('parts/' + x.id).update({ ...x.patch, updatedAt: nowISO() }))); });
+}
+/* perubahan data saat status diganti */
+function mvPatch(p, st) {
+  const now = nowISO(), by = mvWho();
+  if (st === 'tertata') return { moveSt: 'tertata', moveFrom: p.moveFrom != null ? p.moveFrom : (p.location || ''), location: p.moveTo, moveAt: now, moveBy: by };
+  if (st === 'jalan') return { moveSt: 'jalan', moveAt: now, moveBy: by, ...(mvStat(p) === 'tertata' ? { location: mvOldRaw(p) } : {}) };
+  return { moveSt: 'belum', moveAt: null, moveBy: null, ...(mvStat(p) === 'tertata' ? { location: mvOldRaw(p) } : {}) };
+}
+const MV_CLEAR = { moveTo: null, moveFrom: null, moveSt: null, moveAt: null, moveBy: null, moveQty: null, moveSys: null, moveNote: null };
+function mvReport() {
+  const planned = S.parts.filter(mvPlanned), cnt = s => planned.filter(p => mvStat(p) === s).length;
+  const unmapped = S.parts.filter(p => !mvPlanned(p) && stock(p.id) > 0), bins = new Map();
+  for (const p of planned) {
+    const k = mvOld(p); let b = bins.get(k); if (!b) { b = { k, to: new Set(), n: 0, belum: 0, jalan: 0, tertata: 0, qty: 0 }; bins.set(k, b); }
+    b.to.add(String(p.moveTo).toUpperCase()); b.n++; b[mvStat(p)]++; b.qty += stock(p.id);
+  }
+  const diff = planned.filter(p => mvNum(p.moveQty) && p.moveQty !== p.moveSys);
+  return { planned, n: planned.length, belum: cnt('belum'), jalan: cnt('jalan'), tertata: cnt('tertata'), unmapped, bins: [...bins.values()].sort((a, b) => byText(a.k, b.k)), diff };
+}
+function mvKerjaList(by, only, binSel) {
+  let L = S.parts.filter(p => mvPlanned(p) && (!only || mvStat(p) !== 'tertata'));
+  const t = (binSel || '').toUpperCase().trim(); if (t) { const set = new Set(L.map(mvOld)); L = L.filter(p => set.has(t) ? mvOld(p) === t : mvOld(p).includes(t)); }
+  const key = p => by === 'new' ? String(p.moveTo).toUpperCase() : mvOld(p);
+  return L.sort((a, b) => byText(key(a), key(b)) || byText(a.partNo, b.partNo));
+}
+function mvKerjaPDF(list, by) {
+  if (!list.length) { toast('Tidak ada part pada daftar kerja ini.', 'err'); return; }
+  const doc = pdfDoc('DAFTAR KERJA PINDAH GUDANG', `Dicetak ${fmtD(today())} | ${list.length} part | diurutkan per ${by === 'new' ? 'bin baru' : 'bin lama'}`); if (!doc) return;
+  const groups = new Map(); for (const p of list) { const k = by === 'new' ? String(p.moveTo).toUpperCase() : mvOld(p); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+  let y = 42;
+  for (const [k, ps] of groups) {
+    if (y > 255) { doc.addPage(); y = 18; }
+    const other = [...new Set(ps.map(p => by === 'new' ? mvOld(p) : String(p.moveTo).toUpperCase()))];
+    doc.setFont('helvetica', 'bold').setFontSize(10).setTextColor(0).text(pdfSafe(`${by === 'new' ? 'BIN BARU' : 'BIN LAMA'}: ${k}   >   ${by === 'new' ? 'dari' : 'ke'} ${other.slice(0, 4).join(', ')}${other.length > 4 ? ' dst' : ''}   (${ps.length} part)`), 14, y);
+    y = pdfTable(doc, y + 2, ['No', 'Part Number', 'Deskripsi', 'Qty', 'Bin Lama', 'Bin Baru', 'OK', 'Qty Fisik'], ps.map((p, i) => [i + 1, pdfSafe(p.partNo), pdfSafe(p.name), fmtN(stock(p.id)), pdfSafe(mvOld(p)), pdfSafe(String(p.moveTo).toUpperCase()), '', '']),
+      { styles: { fontSize: 8, cellPadding: 1.5, lineColor: [150, 150, 150], lineWidth: 0.2, minCellHeight: 6.5 }, columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: 34 }, 3: { cellWidth: 13, halign: 'right' }, 4: { cellWidth: 20 }, 5: { cellWidth: 20 }, 6: { cellWidth: 9 }, 7: { cellWidth: 18 } },
+        didDrawCell: d => { if (d.section === 'body' && d.column.index === 6) doc.setDrawColor(0).setLineWidth(0.3).rect(d.cell.x + d.cell.width / 2 - 1.8, d.cell.y + d.cell.height / 2 - 1.8, 3.6, 3.6); } }) + 9;
+  }
+  printPDF(doc, `daftar-kerja-pindah-gudang-${today()}.pdf`);
+}
+function mvLapPDF(R) {
+  const doc = pdfDoc('LAPORAN PINDAH GUDANG', `Per ${fmtD(today())}`); if (!doc) return;
+  doc.setFontSize(10).setFont('helvetica', 'normal');
+  const pct = R.n ? Math.round(R.tertata / R.n * 100) : 0;
+  doc.text(`Part direncanakan: ${fmtN(R.n)}   |   Sudah tertata: ${fmtN(R.tertata)} (${pct}%)   |   Dalam perjalanan: ${fmtN(R.jalan)}   |   Belum pindah: ${fmtN(R.belum)}`, 14, 43);
+  doc.text(`Part berstok yang belum dipetakan: ${fmtN(R.unmapped.length)}   |   Part dengan selisih qty: ${fmtN(R.diff.length)}`, 14, 49);
+  let y = pdfTable(doc, 54, ['Bin Lama', 'Bin Baru', 'Part', 'Qty', 'Tertata', 'Perjalanan', 'Belum'], R.bins.map(b => [pdfSafe(b.k), pdfSafe([...b.to].slice(0, 3).join(', ') + (b.to.size > 3 ? ' dst' : '')), b.n, fmtN(b.qty), b.tertata, b.jalan, b.belum]), { styles: { fontSize: 8.5, cellPadding: 1.6, lineColor: [150, 150, 150], lineWidth: 0.2 } }) + 8;
+  if (R.diff.length) {
+    if (y > 240) { doc.addPage(); y = 18; }
+    doc.setFont('helvetica', 'bold').setFontSize(10).text('Selisih qty (fisik di gudang baru vs stok sistem)', 14, y);
+    pdfTable(doc, y + 2, ['Part Number', 'Deskripsi', 'Sistem', 'Fisik', 'Selisih', 'Catatan'], R.diff.map(p => [pdfSafe(p.partNo), pdfSafe(p.name), fmtN(p.moveSys), fmtN(p.moveQty), fmtN(p.moveQty - p.moveSys), pdfSafe(p.moveNote || '')]), { styles: { fontSize: 8.5, cellPadding: 1.6, lineColor: [150, 150, 150], lineWidth: 0.2 } });
+  }
+  printPDF(doc, `laporan-pindah-gudang-${today()}.pdf`);
+}
+function mvNoteModal(p) {
+  const m = modal(`<h3>Catat pemindahan part</h3><p class="mut" style="margin:0 0 10px"><b class="mono">${esc(p.partNo)}</b> · ${esc(p.name)}<br>Bin lama <b>${esc(mvOld(p))}</b> → bin baru <b>${esc(String(p.moveTo))}</b> · stok sistem <b>${fmtN(stock(p.id))}</b></p>
+  <div class="grid"><label class="f"><span>Status</span><select id="ns">${Object.entries(MV_ST).map(([k, v]) => `<option value="${k}" ${k === mvStat(p) ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>
+  <label class="f"><span>Bin baru</span><input id="nb" value="${esc(String(p.moveTo))}" list="mvnewlist"></label>
+  <label class="f"><span>Qty fisik di gudang baru (opsional)</span><input id="nq" type="number" min="0" step="any" value="${mvNum(p.moveQty) ? p.moveQty : ''}" placeholder="kosong = tidak dihitung"></label>
+  <label class="f"><span>Catatan</span><input id="nn" value="${esc(p.moveNote || '')}" placeholder="mis. kemasan rusak, 1 pcs tidak ada"></label></div>
+  <div class="err" id="ne"></div><div class="actions"><button class="btn" data-x="c">Batal</button><button class="btn primary" data-x="go">Simpan</button></div>`);
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'c') return m.close();
+    const st = $('#ns', m.el).value, to = $('#nb', m.el).value.trim().toUpperCase(), qs = $('#nq', m.el).value.trim();
+    if (!to) { $('#ne', m.el).textContent = 'Bin baru wajib diisi.'; return; }
+    const np = { ...p, moveTo: to }; let patch = { moveTo: to, moveNote: $('#nn', m.el).value.trim() || null, moveQty: qs === '' ? null : Number(qs), moveSys: qs === '' ? null : stock(p.id) };
+    if (st !== mvStat(p)) patch = { ...patch, ...mvPatch(np, st) }; else if (st === 'tertata') patch.location = to;
+    b.disabled = true; if (await mvUpdate([{ id: p.id, patch }])) { m.close(); toast('Tersimpan'); current && current.fill(); } else b.disabled = false;
+  });
+}
+function viewMove() {
+  const TABS = [['plan', '1. Pemetaan Bin'], ['cek', '2. Ceklis Penerimaan'], ['kerja', '3. Daftar Kerja'], ['lap', '4. Laporan Akhir']];
+  let list = [], PS = 100;
+  const sel = MV.sel;
+  const oldBins = () => { const m = new Map(); for (const p of S.parts.filter(mvPlanned)) m.set(mvOld(p), (m.get(mvOld(p)) || 0) + 1); return m; };
+  const binList = () => { const bl = $('#mvoldlist'); if (bl) bl.innerHTML = [...oldBins().keys()].sort(byText).map(k => `<option value="${esc(k)}"></option>`).join(''); const nl = $('#mvnewlist'); if (nl) nl.innerHTML = [...new Set([...S.parts.filter(mvPlanned).map(p => String(p.moveTo).toUpperCase()), ...Object.values(MV.map).filter(Boolean)])].sort(byText).map(k => `<option value="${esc(k)}"></option>`).join(''); };
+  const drawTab = () => {
+    $('#mvt').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.id === MV.tab));
+    const body = $('#mvb'), dl = '<datalist id="mvoldlist"></datalist><datalist id="mvnewlist"></datalist>';
+    if (MV.tab === 'plan') body.innerHTML = `<div class="card" style="margin-bottom:12px;font-size:13px"><b>Cara kerja:</b> (1) isi <b>bin baru</b> untuk tiap bin lama lalu tekan <b>Terapkan pemetaan</b>; (2) cetak <b>Daftar Kerja</b> untuk tim gudang; (3) setiap barang tiba dan tertata di gudang baru, tandai di <b>Ceklis Penerimaan</b>, maka bin part otomatis berubah ke bin baru. Transaksi harian tetap berjalan normal selama pindahan.</div>
+      <div class="bar"><input id="pq" type="search" placeholder="Cari bin lama…" value="${esc(MV.pq)}" style="flex:0 1 220px"><label class="mut" style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="mzero" ${MV.zero ? 'checked' : ''}> sertakan part stok 0</label><span class="grow"></span><button class="btn" data-act="same" title="Isi bin baru sama dengan bin lama (bila hanya pindah tempat, nama bin tetap)">Bin baru = bin lama</button><button class="btn primary" data-act="applyplan">Terapkan pemetaan</button><button class="btn danger" data-act="resetplan">Batalkan rencana</button></div>${dl}<div class="tw"><div id="mvr"></div></div>`;
+    else if (MV.tab === 'cek') body.innerHTML = `<div class="bar tx1"><input id="cq" type="search" placeholder="Cari no. part / nama…" value="${esc(MV.q)}" style="flex:1 1 220px;max-width:340px"><input id="cbin" list="mvoldlist" autocomplete="off" placeholder="Semua bin lama — ketik bin…" value="${esc(MV.bin)}" style="flex:0 1 200px;min-width:140px"><select id="cst"><option value="">Semua status</option>${Object.entries(MV_ST).map(([k, v]) => `<option value="${k}" ${MV.st === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select><button class="btn" data-act="creset">Reset</button></div>${dl}<div class="bar" id="cbulk" style="min-height:40px"></div><div class="tw"><div id="mvr"></div></div><div class="bar" id="cpg" style="justify-content:center"></div>`;
+    else if (MV.tab === 'kerja') body.innerHTML = `<p class="mut" style="margin:0 0 10px;font-size:13px">Cetak daftar barang yang harus dipindah, dikelompokkan per bin, lengkap dengan kotak centang dan kolom qty fisik untuk diisi tangan oleh tim di lapangan.</p><div class="bar"><input id="jbin" list="mvoldlist" autocomplete="off" placeholder="Semua bin — ketik bin lama…" value="${esc(MV.jBin)}" style="flex:0 1 220px"><select id="jonly"><option value="1" ${MV.jOnly ? 'selected' : ''}>Hanya yang belum tertata</option><option value="0" ${!MV.jOnly ? 'selected' : ''}>Semua yang direncanakan</option></select><select id="jby"><option value="old" ${MV.jBy === 'old' ? 'selected' : ''}>Urut per bin lama (untuk pengambil barang)</option><option value="new" ${MV.jBy === 'new' ? 'selected' : ''}>Urut per bin baru (untuk penata barang)</option></select><span class="grow"></span><button class="btn" data-act="jcsv">Export CSV</button><button class="btn primary" data-act="jpdf">🖨 Print PDF</button></div>${dl}<div id="mvr"></div>`;
+    else body.innerHTML = '<div id="mvr"></div>';
+    binList();
+  };
+  const cekRows = () => {
+    const q = MV.q.toLowerCase(), t = MV.bin.toUpperCase().trim(), set = new Set(oldBins().keys());
+    return S.parts.filter(mvPlanned).filter(p => (!q || (p.partNo + ' ' + p.name).toLowerCase().includes(q)) && (!MV.st || mvStat(p) === MV.st) && (!t || (set.has(t) ? mvOld(p) === t : mvOld(p).includes(t)))).sort((a, b) => byText(mvOld(a), mvOld(b)) || byText(a.partNo, b.partNo));
+  };
+  const bulkBar = () => {
+    const el = $('#cbulk'); if (!el) return;
+    const R = mvReport(), pct = R.n ? Math.round(R.tertata / R.n * 100) : 0;
+    el.innerHTML = sel.size ? `<b>${sel.size} dipilih</b><button class="btn" data-act="bulk" data-id="jalan">Tandai dalam perjalanan</button><button class="btn primary" data-act="bulk" data-id="tertata">Tandai sudah tertata</button><button class="btn" data-act="bulk" data-id="belum">Kembalikan ke belum</button><button class="btn" data-act="clrsel">Batal pilih</button>` : `<span class="mut" style="font-size:13px">Centang beberapa part lalu tandai sekaligus, atau tekan tombol di tiap baris.</span>`;
+  };
+  const fillPlan = () => {
+    const g = new Map(), q = MV.pq.trim().toUpperCase();
+    for (const p of S.parts.filter(p => mvPlanned(p) || stock(p.id) > 0 || MV.zero)) { const k = mvOld(p); let b = g.get(k); if (!b) { b = { k, n: 0, qty: 0, done: 0, to: new Set(), raw: mvOldRaw(p) }; g.set(k, b); } b.n++; b.qty += stock(p.id); if (mvStat(p) === 'tertata') b.done++; if (mvPlanned(p)) b.to.add(String(p.moveTo).toUpperCase()); }
+    const rows = [...g.values()].filter(b => !q || b.k.includes(q)).sort((a, b) => byText(a.k, b.k));
+    $('#mvr').innerHTML = rows.length ? `<table><thead><tr><th>Bin lama</th><th class="n">Part</th><th class="n">Total qty</th><th class="n">Sudah tertata</th><th>Bin baru</th><th>Rencana</th><th></th></tr></thead><tbody>${rows.map(b => { const cur = MV.map[b.k] ?? (b.to.size === 1 ? [...b.to][0] : ''); const fin = b.done === b.n; return `<tr><td class="mono"><b>${esc(b.k)}</b></td><td class="n">${fmtN(b.n)}</td><td class="n">${fmtN(b.qty)}</td><td class="n">${b.done ? fmtN(b.done) : ''}</td><td><input data-bin="${esc(b.k)}" list="mvnewlist" autocomplete="off" value="${esc(cur)}" placeholder="ketik bin baru" ${fin ? 'disabled' : ''} style="width:170px;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px"></td><td>${b.to.size === 0 ? '<span class="chip gray">Belum dipetakan</span>' : b.to.size === 1 ? `<span class="chip ok">Ke ${esc([...b.to][0])}</span>` : `<span class="chip warn">${b.to.size} bin baru berbeda</span>`}</td><td class="act">${b.to.size && !fin ? `<button class="btn sm" data-act="clrbin" data-id="${esc(b.k)}" title="Hapus rencana bin ini">Hapus rencana</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : empty(S.parts.length ? 'Tidak ada bin yang cocok.' : 'Belum ada spare part.');
+  };
+  const fillCek = () => {
+    list = cekRows(); const pages = Math.max(1, Math.ceil(list.length / PS)); if (MV.page >= pages) MV.page = pages - 1;
+    const sl = list.slice(MV.page * PS, MV.page * PS + PS), R = mvReport();
+    const nb = $('#cbulk'); bulkBar();
+    $('#mvr').innerHTML = list.length ? `<table class="pot"><thead><tr><th style="width:44px"><input type="checkbox" id="selall" style="width:18px;height:18px" ${sl.length && sl.every(p => sel.has(p.id)) ? 'checked' : ''} title="Pilih semua yang tampil"></th><th>Part number</th><th>Deskripsi</th><th class="n">Qty sistem</th><th>Bin lama</th><th>Bin baru</th><th>Status</th><th class="n">Qty fisik</th><th>Terakhir</th><th></th></tr></thead><tbody>${sl.map(p => { const st = mvStat(p), d = mvNum(p.moveQty) && p.moveQty !== p.moveSys; return `<tr ${sel.has(p.id) ? 'style="background:#fff8e1;--rb:#fff8e1"' : ''} data-rid="${p.id}"><td><input type="checkbox" data-sel="${p.id}" ${sel.has(p.id) ? 'checked' : ''} style="width:18px;height:18px"></td><td class="mono"><b>${esc(p.partNo)}</b></td><td>${esc(p.name)}</td><td class="n">${fmtN(stock(p.id))}</td><td>${esc(mvOld(p))}</td><td><b>${esc(String(p.moveTo).toUpperCase())}</b></td><td><span class="chip ${MV_ST[st][1]}">${MV_ST[st][0]}</span></td><td class="n ${d ? 'out' : ''}" ${p.moveNote ? `title="${esc(p.moveNote)}"` : ''}>${mvNum(p.moveQty) ? fmtN(p.moveQty) + (d ? ' ⚠' : '') : ''}</td><td class="mut" style="font-size:12px">${p.moveAt ? esc(mvTime(p.moveAt)) + '<br>' + esc((p.moveBy || '').split('@')[0]) : ''}</td><td class="act">${st === 'belum' ? `<button class="btn sm" data-act="set" data-id="${p.id}" data-to="jalan">Perjalanan</button>` : ''}${st !== 'tertata' ? `<button class="btn sm primary" data-act="set" data-id="${p.id}" data-to="tertata">✓ Tertata</button>` : `<button class="btn sm" data-act="set" data-id="${p.id}" data-to="belum" title="Kembalikan ke belum pindah (bin kembali ke bin lama)">Batal</button>`}<button class="btn sm" data-act="note" data-id="${p.id}">Catat</button></td></tr>`; }).join('')}</tbody></table>` : empty(R.n ? 'Tidak ada part yang cocok dengan filter.' : 'Belum ada rencana pindahan. Isi pemetaan bin di tab 1 lebih dulu.');
+    $('#cpg').innerHTML = `<span class="mut">${fmtN(list.length)} part tampil · ${R.tertata} dari ${R.n} tertata (${R.n ? Math.round(R.tertata / R.n * 100) : 0}%)</span>` + (list.length > PS ? `<button class="btn sm" data-act="prev" ${MV.page === 0 ? 'disabled' : ''}>‹</button><span class="mut">Hal ${MV.page + 1}/${pages}</span><button class="btn sm" data-act="next" ${MV.page >= pages - 1 ? 'disabled' : ''}>›</button>` : '');
+  };
+  const fillKerja = () => {
+    const L = mvKerjaList(MV.jBy, MV.jOnly, MV.jBin), n = new Set(L.map(p => MV.jBy === 'new' ? String(p.moveTo).toUpperCase() : mvOld(p))).size;
+    $('#mvr').innerHTML = `<div class="mut" style="margin:6px 0 8px;font-size:13px"><b>${fmtN(L.length)}</b> part dalam <b>${n}</b> bin ${MV.jBy === 'new' ? 'baru' : 'lama'} akan dicetak.</div>` + (L.length ? `<div class="tw" style="max-height:52vh"><table><thead><tr><th>${MV.jBy === 'new' ? 'Bin baru' : 'Bin lama'}</th><th>Part number</th><th>Deskripsi</th><th class="n">Qty</th><th>${MV.jBy === 'new' ? 'Dari bin lama' : 'Ke bin baru'}</th></tr></thead><tbody>${L.slice(0, 300).map(p => `<tr><td class="mono"><b>${esc(MV.jBy === 'new' ? String(p.moveTo).toUpperCase() : mvOld(p))}</b></td><td class="mono">${esc(p.partNo)}</td><td>${esc(p.name)}</td><td class="n">${fmtN(stock(p.id))}</td><td>${esc(MV.jBy === 'new' ? mvOld(p) : String(p.moveTo).toUpperCase())}</td></tr>`).join('')}</tbody></table></div>${L.length > 300 ? `<div class="mut" style="margin-top:6px;font-size:12.5px">Pratinjau 300 baris pertama; PDF memuat semuanya.</div>` : ''}` : empty('Tidak ada part pada daftar kerja ini. Pastikan pemetaan bin sudah diterapkan di tab 1.'));
+  };
+  const fillLap = () => {
+    const R = mvReport(), pct = R.n ? Math.round(R.tertata / R.n * 100) : 0;
+    $('#mvr').innerHTML = R.n ? `<div class="bar" style="margin-bottom:12px"><span class="grow"></span><button class="btn" data-act="lcsv">Export CSV</button><button class="btn primary" data-act="lpdf">🖨 Print PDF</button></div>
+      <div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px">${kpi('Progres', pct + '%', `${fmtN(R.tertata)} dari ${fmtN(R.n)} part`, 'ok')}${kpi('Sudah tertata', fmtN(R.tertata), 'di gudang baru')}${kpi('Dalam perjalanan', fmtN(R.jalan), 'belum tertata')}${kpi('Belum pindah', fmtN(R.belum), 'masih di gudang lama')}${kpi('Belum dipetakan', fmtN(R.unmapped.length), 'part berstok tanpa bin baru', R.unmapped.length ? 'bad' : '')}${kpi('Selisih qty', fmtN(R.diff.length), 'part dengan qty fisik berbeda', R.diff.length ? 'bad' : '')}</div>
+      <div class="card" style="padding:0;margin-bottom:14px"><div class="tw" style="border:0;max-height:46vh"><table><thead><tr><th>Bin lama</th><th>Bin baru</th><th class="n">Part</th><th class="n">Qty</th><th class="n">Tertata</th><th class="n">Perjalanan</th><th class="n">Belum</th><th style="width:160px">Progres</th></tr></thead><tbody>${R.bins.map(b => { const p = Math.round(b.tertata / b.n * 100); return `<tr><td class="mono"><b>${esc(b.k)}</b></td><td>${esc([...b.to].slice(0, 3).join(', '))}${b.to.size > 3 ? ' dst' : ''}</td><td class="n">${fmtN(b.n)}</td><td class="n">${fmtN(b.qty)}</td><td class="n">${fmtN(b.tertata)}</td><td class="n">${b.jalan || ''}</td><td class="n">${b.belum || ''}</td><td><div style="background:#eceef2;border-radius:6px;height:10px;overflow:hidden"><div style="width:${p}%;height:100%;background:${p === 100 ? '#16a34a' : '#f5b400'}"></div></div><small class="mut">${p}%</small></td></tr>`; }).join('')}</tbody></table></div></div>
+      ${R.diff.length ? `<div class="card"><h2 style="margin-top:0">Selisih qty fisik vs sistem</h2><div class="tw" style="border:0"><table><thead><tr><th>Part number</th><th>Deskripsi</th><th class="n">Sistem</th><th class="n">Fisik</th><th class="n">Selisih</th><th>Catatan</th></tr></thead><tbody>${R.diff.map(p => `<tr><td class="mono"><b>${esc(p.partNo)}</b></td><td>${esc(p.name)}</td><td class="n">${fmtN(p.moveSys)}</td><td class="n">${fmtN(p.moveQty)}</td><td class="n out">${fmtN(p.moveQty - p.moveSys)}</td><td>${esc(p.moveNote || '')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}` : empty('Belum ada rencana pindahan. Mulai dari tab 1 (Pemetaan Bin).');
+  };
+  return {
+    shell: `<div class="bar" style="margin-bottom:10px"><div class="seg" id="mvt">${TABS.map(t => `<button data-act="tab" data-id="${t[0]}">${t[1]}</button>`).join('')}</div></div><div id="mvb"></div>`,
+    bind() { drawTab(); },
+    input(e) {
+      const t = e.target;
+      if (t.dataset.sel) { if (t.checked) sel.add(t.dataset.sel); else sel.delete(t.dataset.sel); const tr = t.closest('tr'); if (tr) { tr.style.background = t.checked ? '#fff8e1' : ''; tr.style.setProperty('--rb', t.checked ? '#fff8e1' : '#fff'); } bulkBar(); return; }
+      if (t.id === 'selall') { document.querySelectorAll('#mvr input[data-sel]').forEach(x => { x.checked = t.checked; if (t.checked) sel.add(x.dataset.sel); else sel.delete(x.dataset.sel); const tr = x.closest('tr'); if (tr) { tr.style.background = t.checked ? '#fff8e1' : ''; tr.style.setProperty('--rb', t.checked ? '#fff8e1' : '#fff'); } }); bulkBar(); return; }
+      if (t.dataset.bin !== undefined) { MV.map[t.dataset.bin] = t.value.trim().toUpperCase(); return; }
+      if (t.id === 'pq') { MV.pq = t.value; return fillPlan(); }
+      if (t.id === 'mzero') { MV.zero = t.checked; return fillPlan(); }
+      if (t.id === 'cq') { MV.q = t.value; MV.page = 0; return fillCek(); }
+      if (t.id === 'cbin') { MV.bin = t.value; MV.page = 0; return fillCek(); }
+      if (t.id === 'cst') { MV.st = t.value; MV.page = 0; return fillCek(); }
+      if (t.id === 'jbin') { MV.jBin = t.value; return fillKerja(); }
+      if (t.id === 'jonly') { MV.jOnly = t.value === '1'; return fillKerja(); }
+      if (t.id === 'jby') { MV.jBy = t.value; return fillKerja(); }
+    },
+    async act(a, id, b) {
+      if (a === 'tab') { MV.tab = id; sel.clear(); MV.page = 0; drawTab(); return this.fill(); }
+      if (a === 'prev') { MV.page = Math.max(0, MV.page - 1); return fillCek(); } if (a === 'next') { MV.page++; return fillCek(); }
+      if (a === 'creset') { MV.q = ''; MV.bin = ''; MV.st = ''; MV.page = 0; drawTab(); return this.fill(); }
+      if (a === 'clrsel') { sel.clear(); return fillCek(); }
+      if (a === 'jcsv') { const L = mvKerjaList(MV.jBy, MV.jOnly, MV.jBin); return exportCSV('daftar-kerja-pindah-gudang', [['BIN LAMA', 'BIN BARU', 'PART NUMBER', 'DESCRIPTION', 'QTY SISTEM', 'STATUS'], ...L.map(p => [mvOld(p), String(p.moveTo).toUpperCase(), p.partNo, p.name, stock(p.id), MV_ST[mvStat(p)][0]])]); }
+      if (a === 'jpdf') return mvKerjaPDF(mvKerjaList(MV.jBy, MV.jOnly, MV.jBin), MV.jBy);
+      if (a === 'lpdf') return mvLapPDF(mvReport());
+      if (a === 'lcsv') { const R = mvReport(); return exportCSV('pindah-gudang-status', [['PART NUMBER', 'DESCRIPTION', 'BIN LAMA', 'BIN BARU', 'STATUS', 'QTY SISTEM', 'QTY FISIK', 'SELISIH', 'CATATAN', 'WAKTU', 'OLEH'], ...R.planned.sort((x, y) => byText(mvOld(x), mvOld(y)) || byText(x.partNo, y.partNo)).map(p => [p.partNo, p.name, mvOld(p), String(p.moveTo).toUpperCase(), MV_ST[mvStat(p)][0], mvNum(p.moveSys) ? p.moveSys : stock(p.id), mvNum(p.moveQty) ? p.moveQty : '', mvNum(p.moveQty) ? p.moveQty - p.moveSys : '', p.moveNote || '', mvTime(p.moveAt), p.moveBy || ''])]); }
+      if (!canWrite) return denied();
+      if (a === 'same') { for (const p of S.parts.filter(p => mvPlanned(p) || stock(p.id) > 0 || MV.zero)) { const k = mvOld(p); if (k !== MV_NONE) MV.map[k] = k; } return fillPlan(); }
+      if (a === 'applyplan') {
+        const items = []; const grp = new Map(); for (const p of S.parts.filter(p => (mvPlanned(p) || stock(p.id) > 0 || MV.zero) && mvStat(p) !== 'tertata')) { const k = mvOld(p); if (!grp.has(k)) grp.set(k, []); grp.get(k).push(p); }
+        for (const [k, ps] of grp) { const to = (MV.map[k] || '').trim().toUpperCase(); if (!to) continue; for (const p of ps) if (!mvPlanned(p) || String(p.moveTo).toUpperCase() !== to) items.push({ id: p.id, patch: { moveTo: to, moveFrom: p.moveFrom != null ? p.moveFrom : (p.location || ''), moveSt: p.moveSt || 'belum' } }); }
+        if (!items.length) { toast('Tidak ada perubahan pemetaan untuk diterapkan.', 'err'); return; }
+        if (!await confirmBox(`Terapkan pemetaan bin baru untuk ${fmtN(items.length)} part? Lokasi bin saat ini belum berubah; bin baru berlaku setelah part ditandai tertata.`, 'Ya, terapkan', false)) return;
+        if (await mvUpdate(items)) { MV.map = {}; toast(`${items.length} part dipetakan`); } return this.fill();
+      }
+      if (a === 'clrbin') { const ps = S.parts.filter(p => mvPlanned(p) && mvOld(p) === id && mvStat(p) !== 'tertata'); if (!ps.length) return; delete MV.map[id]; if (await mvUpdate(ps.map(p => ({ id: p.id, patch: MV_CLEAR })))) toast('Rencana bin dihapus'); return this.fill(); }
+      if (a === 'resetplan') {
+        const ps = S.parts.filter(p => mvPlanned(p) && mvStat(p) !== 'tertata'), done = S.parts.filter(p => mvPlanned(p) && mvStat(p) === 'tertata').length;
+        if (!ps.length) { toast('Tidak ada rencana yang bisa dibatalkan.', 'err'); return; }
+        if (!await confirmBox(`Batalkan rencana pindahan untuk ${fmtN(ps.length)} part yang belum tertata?${done ? ` ${fmtN(done)} part yang sudah tertata tidak ikut dibatalkan.` : ''}`, 'Ya, batalkan rencana')) return;
+        if (await mvUpdate(ps.map(p => ({ id: p.id, patch: MV_CLEAR })))) { MV.map = {}; toast('Rencana dibatalkan'); } return this.fill();
+      }
+      if (a === 'note') { const p = S.parts.find(x => x.id === id); if (p) mvNoteModal(p); return; }
+      if (a === 'set') { const p = S.parts.find(x => x.id === id), to = b.dataset.to; if (!p) return; if (to === 'belum' && mvStat(p) === 'tertata' && !await confirmBox(`Kembalikan ${p.partNo} ke belum pindah? Bin akan kembali ke ${mvOld(p)}.`, 'Ya, kembalikan', false)) return; if (await mvUpdate([{ id, patch: mvPatch(p, to) }])) toast(MV_ST[to][0] + ': ' + p.partNo); return this.fill(); }
+      if (a === 'bulk') {
+        const ps = [...sel].map(i => S.parts.find(x => x.id === i)).filter(p => p && mvPlanned(p)); if (!ps.length) return;
+        if (id === 'belum' && ps.some(p => mvStat(p) === 'tertata') && !await confirmBox('Sebagian part sudah tertata. Kembalikan ke belum pindah (bin kembali ke bin lama)?', 'Ya, kembalikan', false)) return;
+        const items = ps.filter(p => mvStat(p) !== id).map(p => ({ id: p.id, patch: mvPatch(p, id) })); if (!items.length) { toast('Semua part terpilih sudah berstatus itu.', 'err'); return; }
+        if (await mvUpdate(items)) { toast(`${items.length} part: ${MV_ST[id][0]}`); sel.clear(); } return this.fill();
+      }
+    },
+    fill() {
+      if (!loaded.parts) { $('#mvb').innerHTML = empty('Memuat…'); return; }
+      if (!$('#mvr')) drawTab(); binList();
+      ({ plan: fillPlan, cek: fillCek, kerja: fillKerja, lap: fillLap })[MV.tab]();
+    }
+  };
+}
 
 /* ============ CEK STOK ============ */
 function viewCek() {
