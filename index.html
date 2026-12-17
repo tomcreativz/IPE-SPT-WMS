@@ -341,7 +341,7 @@ let canWrite = false, canPO = false, canCust = false, isFull = false, loadFailed
 let lineMap = new Map(), stockMap = new Map(), partMap = new Map(), custMap = new Map(), suppMap = new Map(), poMap = new Map(), commit = new Map(), delivIdx = new Map(), reqIdx = new Map();
 const names = {};
 const F = { dash: { year: new Date().getFullYear() }, so: { q: '', per: '', st: '', sel: new Set() }, cek: { text: '' }, rep: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', mv: [], urg: [], active: true }, all: { q: '', from: '', to: '', kind: '', dir: '' }, soh: { ym: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 7), q: '', active: true, moved: false }, parts: { q: '', cat: '', st: '', hide: false, inc: '', only: false }, in: { q: '', from: '', to: '', kind: '' }, out: { q: '', from: '', to: '', kind: '' },
-  kartu: { part: '', from: '', to: '', bin: '' }, cust: { q: '', grp: '' }, supp: { q: '' }, po: { q: '', st: '', sort: '', from: '', to: '', col: {} } };
+  kartu: { part: '', from: '', to: '', bin: '' }, cust: { q: '', grp: '', mitra: false }, supp: { q: '' }, po: { q: '', st: '', sort: '', from: '', to: '', col: {} } };
 
 const IN_TYPES = ['IN', 'RETURN CUSTOMER', 'SALDO AWAL', 'KOREKSI (+)'];
 const OUT_TYPES = ['SOLD CUSTOMER', 'WH03 SERVICE', 'BUNDLING', 'IPE BJM', 'IPE SMD', 'IPE BPP', 'IPE PTK', 'IPE SBY', 'IPE JKT', 'IPE PKY', 'PART DAMAGE', 'RETURN JCB', 'FUCHS', 'KOREKSI (-)'];
@@ -2715,17 +2715,20 @@ function shipLabel(id) {
 }
 
 /* ============ CUSTOMER & SUPPLIER ============ */
+/* Cabang Mitra IPE: grup/nama memuat "Mitra IPE", nama diawali IPE/IPT (IPE BJM, IPT PTK, dst.), atau PT Indonesia Prima Equipment */
+const isMitraIPE = c => /MITRA\s*IPE|INDONESIA\s+PRIMA\s+EQUIPMENT/i.test((c.group || '') + ' ' + (c.name || '')) || /^(IPE|IPT)\b/i.test((c.name || '').trim()) || /^(IPE|IPT)\b/i.test((c.group || '').trim());
 function partyView(kind) {
   const isC = kind === 'customer', fk = isC ? 'cust' : 'supp', coll = isC ? 'customers' : 'suppliers', lab = isC ? 'Customer' : 'Supplier';
   const canEd = isC ? canCust : canWrite, sel = (F[fk].sel = F[fk].sel || new Set());
   let rows = [];
   return {
-    shell: `${ro(false, isC)}${loadNoteHTML}<div class="bar"><input type="search" id="q" placeholder="${isC ? 'Cari nama, grup, kota, PIC…' : 'Cari nama, kota, PIC…'}" value="${esc(F[fk].q)}">${isC ? '<select id="grp"></select>' : ''}<span id="bk"></span><span class="grow"></span><button class="btn" data-act="csv">Export CSV</button>${canCust && isC ? '<button class="btn" data-act="xc">Impor Customer &amp; Grup</button>' : ''}${(isC ? canCust : canWrite) ? `<button class="btn primary" data-act="add">+ ${lab}</button>` : ''}</div><div class="tw"><div id="tbl"></div></div>`,
+    shell: `${ro(false, isC)}${loadNoteHTML}<div class="bar"><input type="search" id="q" placeholder="${isC ? 'Cari nama, grup, kota, PIC…' : 'Cari nama, kota, PIC…'}" value="${esc(F[fk].q)}">${isC ? '<select id="grp"></select><button type="button" class="chipb" id="mitra" data-act="mitra" title="Tampilkan hanya cabang Mitra IPE">Mitra IPE</button>' : ''}<span id="bk"></span><span class="grow"></span><button class="btn" data-act="csv">Export CSV</button>${canCust && isC ? '<button class="btn" data-act="xc">Impor Customer &amp; Grup</button>' : ''}${(isC ? canCust : canWrite) ? `<button class="btn primary" data-act="add">+ ${lab}</button>` : ''}</div><div class="tw"><div id="tbl"></div></div>`,
     input(e) {
       if (e.target.id === 'selall') { for (const x of rows) { if (e.target.checked) sel.add(x.id); else sel.delete(x.id); } this.fill(); return; }
       if (e.target.dataset.sel) { if (e.target.checked) sel.add(e.target.dataset.sel); else sel.delete(e.target.dataset.sel); this.fill(); return; }
       if (e.target.id === 'q') { F[fk].q = e.target.value; this.fill(); } if (e.target.id === 'grp') { F.cust.grp = e.target.value; this.fill(); } },
     act(a, id) {
+      if (a === 'mitra') { F.cust.mitra = !F.cust.mitra; this.fill(); }
       if (a === 'xc') importCustomers();
       if (a === 'bulk') bulkEdit(kind, [...sel].filter(i => S[coll].some(x => x.id === i)), () => { sel.clear(); this.fill(); });
       if (a === 'clrsel') { sel.clear(); this.fill(); }
@@ -2738,7 +2741,8 @@ function partyView(kind) {
     fill() {
       const q = F[fk].q.toLowerCase();
       if (isC) { const gs = [...new Set(S.customers.map(c => c.group).filter(Boolean))].sort(byText), sel = $('#grp'); if (sel) { sel.hidden = !gs.length; sel.innerHTML = '<option value="">Semua grup</option><option value="__none">(tanpa grup)</option>' + gs.map(g => `<option ${F.cust.grp === g ? 'selected' : ''}>${esc(g)}</option>`).join(''); sel.value = F.cust.grp; } }
-      rows = S[coll].filter(x => (!q || [x.name, x.group, x.plants, x.city, x.pic, x.phone].join(' ').toLowerCase().includes(q)) && (!isC || !F.cust.grp || (F.cust.grp === '__none' ? !x.group : x.group === F.cust.grp))).sort((a, b) => isC ? ((a.group ? 0 : 1) - (b.group ? 0 : 1) || byText(a.group || '', b.group || '') || byText(a.name, b.name)) : byText(a.name, b.name));
+      if (isC) { const mb = $('#mitra'); if (mb) { const n = S.customers.filter(isMitraIPE).length; mb.classList.toggle('on', !!F.cust.mitra); mb.textContent = `Mitra IPE (${n})`; mb.setAttribute('aria-pressed', !!F.cust.mitra); } }
+      rows = S[coll].filter(x => (!isC || !F.cust.mitra || isMitraIPE(x)) && (!q || [x.name, x.group, x.plants, x.city, x.pic, x.phone].join(' ').toLowerCase().includes(q)) && (!isC || !F.cust.grp || (F.cust.grp === '__none' ? !x.group : x.group === F.cust.grp))).sort((a, b) => isC ? ((a.group ? 0 : 1) - (b.group ? 0 : 1) || byText(a.group || '', b.group || '') || byText(a.name, b.name)) : byText(a.name, b.name));
       const cnt = x => isC ? S.pos.filter(p => p.customerId === x.id).length : S.movements.filter(m => m.partyId === x.id).length;
       for (const i of [...sel]) if (!S[coll].some(x => x.id === i)) sel.delete(i);
       const bk = $('#bk'); if (bk) bk.innerHTML = canEd && sel.size ? `<button class="btn primary" data-act="bulk">Ubah Massal (${sel.size})</button><button class="btn" data-act="clrsel">Batal pilih</button>` : '';
