@@ -3105,10 +3105,21 @@ const supOf = (st, sup) => st === 'naikpr' ? PR_SUP : sup;
 const lastSup = () => { try { return localStorage.getItem('wms_brsup') || ''; } catch (e) { return ''; } };
 const saveSup = v => { try { localStorage.setItem('wms_brsup', v || ''); } catch (e) { } };
 const brSupOpts = sel => `<option value="">— pilih supplier —</option>${brSupList().map(n => `<option value="${esc(n)}" ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('')}`;
+/* Simpan perubahan "Minta ke Cabang". changes = { partId: data | null }. Digabung ke data TERBARU di server (bukan salinan lama di browser)
+   dan diantrekan per PO, sehingga mengatur beberapa part berturut-turut tidak saling menimpa. null = hapus status part itu. */
+const brQ = new Map();
+function brPatch(poId, changes) {
+  const run = () => db.doc('pos/' + poId).update(fresh => { const cur = { ...(fresh.branchReq || {}) }; for (const [k, v] of Object.entries(changes)) { if (v) cur[k] = v; else delete cur[k]; } return { branchReq: cur, updatedAt: nowISO() }; });
+  const p = (brQ.get(poId) || Promise.resolve()).catch(() => { }).then(run);
+  brQ.set(poId, p); p.catch(() => { }).finally(() => { if (brQ.get(poId) === p) brQ.delete(poId); });
+  return p;
+}
+const brWho = () => ($('#who')?.textContent || myEmail || '').trim();
 async function setBranchReq(po, partId, status, qty, sup) {
-  const cur = { ...(po.branchReq || {}) };
-  if (!status) delete cur[partId]; else { const sp = supOf(status, sup ?? cur[partId]?.sup ?? lastSup()); cur[partId] = { status, qty: qty ?? cur[partId]?.qty ?? 0, sup: sp || '', at: nowISO(), by: ($('#who')?.textContent || myEmail || '').trim() }; if (sp) saveSup(sp); }
-  return guarded(() => db.doc('pos/' + po.id).update({ branchReq: cur, updatedAt: nowISO() }));
+  const prev = (poMap.get(po.id) || po).branchReq?.[partId];
+  let rec = null;
+  if (status) { const sp = supOf(status, sup ?? prev?.sup ?? lastSup()); rec = { status, qty: qty ?? prev?.qty ?? 0, sup: sp || '', at: nowISO(), by: brWho() }; if (sp) saveSup(sp); }
+  return guarded(() => brPatch(po.id, { [partId]: rec }));
 }
 /* Barang masuk yang mengacu ke PO customer otomatis memperbarui status "Minta ke Cabang" (Diterima / Sebagian). */
 async function brAutoReceive(items) {
@@ -3125,7 +3136,7 @@ async function brAutoReceive(items) {
       const need = br.qty || 0, full = need <= 0 || prev + q >= need;
       e.add[pid] = { ...br, status: full ? 'diterima' : 'sebagian', at: nowISO(), by: ($('#who')?.textContent || myEmail || '').trim() }; n++;
     }
-    await db.doc('pos/' + e.po.id).update({ branchReq: { ...(e.po.branchReq || {}), ...e.add }, updatedAt: nowISO() });
+    await brPatch(e.po.id, e.add);
   }
   return n;
 }
@@ -3150,8 +3161,8 @@ function branchReqModal(srcItems) {
   const mark = async () => {
     if (!$('#ol', el).checked) return;
     const pk = picked(), byPo = new Map();
-    for (const x of pk) for (const sr of x.srcs) { const cur = sr.po.branchReq?.[x.partId]; if (cur && cur.status !== 'ditanyakan') continue; if (!byPo.has(sr.po.id)) byPo.set(sr.po.id, { po: sr.po, add: {} }); byPo.get(sr.po.id).add[x.partId] = { status: 'ditanyakan', sup: $('#bsup', el).value, qty: x.srcs.length === 1 ? x.qty : sr.qty, at: nowISO(), by: ($('#who')?.textContent || myEmail || '').trim() }; }
-    await guarded(async () => { for (const { po, add } of byPo.values()) await db.doc('pos/' + po.id).update({ branchReq: { ...(po.branchReq || {}), ...add }, updatedAt: nowISO() }); });
+    for (const x of pk) for (const sr of x.srcs) { const cur = (poMap.get(sr.po.id) || sr.po).branchReq?.[x.partId]; if (cur && cur.status !== 'ditanyakan') continue; if (!byPo.has(sr.po.id)) byPo.set(sr.po.id, { po: sr.po, add: {} }); byPo.get(sr.po.id).add[x.partId] = { status: 'ditanyakan', sup: $('#bsup', el).value, qty: x.srcs.length === 1 ? x.qty : sr.qty, at: nowISO(), by: ($('#who')?.textContent || myEmail || '').trim() }; }
+    await guarded(async () => { for (const { po, add } of byPo.values()) await brPatch(po.id, add); });
   };
   /* Filter cabang: tampilkan hanya part milik satu cabang dan otomatis centang semuanya */
   let cabF = '__all';
@@ -3179,7 +3190,7 @@ function branchReqModal(srcItems) {
       const sup = $('#bsup', el).value, byPo = new Map();
       for (const g of pk) for (const sr of g.srcs) { if (!byPo.has(sr.po.id)) byPo.set(sr.po.id, { po: sr.po, add: {} }); byPo.get(sr.po.id).add[g.partId] = { status: st, sup: supOf(st, sup), qty: g.srcs.length === 1 ? g.qty : sr.qty, at: nowISO(), by: ($('#who')?.textContent || myEmail || '').trim() }; }
       if (sup && st !== 'naikpr') saveSup(sup);
-      if (await guarded(async () => { for (const { po, add } of byPo.values()) await db.doc('pos/' + po.id).update({ branchReq: { ...(po.branchReq || {}), ...add }, updatedAt: nowISO() }); })) { toast(`${pk.length} part: ${BR_ST[st][0]}${sup ? ' · ' + sup : ''}`); m.close(); }
+      if (await guarded(async () => { for (const { po, add } of byPo.values()) await brPatch(po.id, add); })) { toast(`${pk.length} part: ${BR_ST[st][0]}${sup ? ' · ' + sup : ''}`); m.close(); }
       return;
     }
     if (x === 'cm') { if (await copyText(text(), 'Pesan disalin. Tempel di WhatsApp.')) await mark(); }
@@ -3207,7 +3218,9 @@ function poDetail(id) {
     const w = e.target.closest('.brw'); if (!w || !(e.target.classList.contains('brs') || e.target.classList.contains('brp'))) return;
     const st = $('.brs', w).value, sup = $('.brp', w).value, cur = (poMap.get(id) || po).branchReq?.[w.dataset.pid];
     if (e.target.classList.contains('brp') && !st && !cur) { toast('Pilih statusnya dulu, lalu supplier.', 'err'); e.target.value = ''; return; }
-    if (await setBranchReq(poMap.get(id) || po, w.dataset.pid, e.target.classList.contains('brs') ? st : (st || cur?.status || 'ditanyakan'), parseFloat(w.dataset.q) || cur?.qty || 0, e.target.classList.contains('brp') ? sup : undefined)) { if (e.target.classList.contains('brs') && st && st !== 'naikpr' && !$('.brp', w).value && lastSup()) $('.brp', w).value = lastSup(); if (st === 'naikpr') $('.brp', w).value = PR_SUP; toast(st ? 'Status: ' + BR_ST[st][0] + (sup ? ' · ' + sup : '') : 'Status dihapus'); }
+    const okBR = await setBranchReq(poMap.get(id) || po, w.dataset.pid, e.target.classList.contains('brs') ? st : (st || cur?.status || 'ditanyakan'), parseFloat(w.dataset.q) || cur?.qty || 0, e.target.classList.contains('brp') ? sup : undefined);
+    if (!okBR) { const now = (poMap.get(id) || po).branchReq?.[w.dataset.pid]; $('.brs', w).value = now?.status || ''; $('.brp', w).value = now?.sup || ''; return; }
+    { if (e.target.classList.contains('brs') && st && st !== 'naikpr' && !$('.brp', w).value && lastSup()) $('.brp', w).value = lastSup(); if (st === 'naikpr') $('.brp', w).value = PR_SUP; toast(st ? 'Status: ' + BR_ST[st][0] + (sup ? ' · ' + sup : '') : 'Status dihapus'); }
   });
   m.el.addEventListener('click', async e => {
     const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x;
@@ -3215,11 +3228,11 @@ function poDetail(id) {
     if (x === 'edit') { m.close(); poForm(id); }
     if (x === 'brall') {
       const st = $('#bast', m.el).value, sup = $('#basp', m.el).value, skip = $('#bask', m.el).checked; if (!st) { toast('Pilih status dulu.', 'err'); return; }
-      const cp = poMap.get(id) || po, add = { ...(cp.branchReq || {}) }; let n = 0;
-      for (const l of inf.lines) { if (!(l.kurang > 0)) continue; const cur = add[l.partId]; if (skip && cur?.status === 'diterima') continue; add[l.partId] = { status: st, qty: l.kurang, sup: supOf(st, sup || cur?.sup || ''), at: nowISO(), by: ($('#who')?.textContent || myEmail || '').trim() }; n++; }
+      const cp = poMap.get(id) || po, add = {}; let n = 0;
+      for (const l of inf.lines) { if (!(l.kurang > 0)) continue; const cur = cp.branchReq?.[l.partId]; if (skip && cur?.status === 'diterima') continue; add[l.partId] = { status: st, qty: l.kurang, sup: supOf(st, sup || cur?.sup || ''), at: nowISO(), by: ($('#who')?.textContent || myEmail || '').trim() }; n++; }
       if (!n) { toast('Tidak ada part yang perlu diubah.', 'err'); return; }
       if (sup && st !== 'naikpr') saveSup(sup);
-      if (await guarded(() => db.doc('pos/' + cp.id).update({ branchReq: add, updatedAt: nowISO() }))) { toast(`${n} part: ${BR_ST[st][0]}${sup ? ' · ' + sup : ''}`); m.close(); setTimeout(() => poDetail(id), 150); }
+      if (await guarded(() => brPatch(cp.id, add))) { toast(`${n} part: ${BR_ST[st][0]}${sup ? ' · ' + sup : ''}`); m.close(); setTimeout(() => poDetail(id), 150); }
     }
     if (x === 'reqbr') branchReqModal(inf.lines.filter(l => l.kurang > 0).map(l => ({ po, partId: l.partId, qty: l.kurang })));
     if (x === 'sapp' || x === 'sapq') { const ls = inf.lines.filter(l => l.sisa > 0); copySAP((ls.length ? ls : inf.lines).map(l => [partMap.get(l.partId)?.partNo, ls.length ? l.sisa : l.qty]), 'PO ' + po.poNo + (ls.length ? ' (sisa kirim)' : ''), x === 'sapq' ? 1 : 0); }
@@ -4473,7 +4486,7 @@ function makeDb() {
             const { data: row, error: e1 } = await sb.from(TBL(k)).select('id,data,updated_at').eq('id', id).maybeSingle();
             if (e1) throw e1;
             if (!row) throw new Error('Data tidak ditemukan di server (mungkin sudah dihapus pengguna lain). Muat ulang halaman.');
-            const nd = { ...(row.data || {}), ...patch };
+            const nd = { ...(row.data || {}), ...(typeof patch === 'function' ? patch(row.data || {}) : patch) };
             let q = sb.from(TBL(k)).update({ data: nd, updated_at: nowISO() }).eq('id', id);
             q = row.updated_at == null ? q.is('updated_at', null) : q.eq('updated_at', row.updated_at);
             const { data, error } = await q.select('id,data');
